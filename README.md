@@ -96,6 +96,34 @@ The **Run workflow** form lets you try a different username, move count, annotat
 - **Length, badges and looping** — Edit the fallback values in [generate.yml](.github/workflows/generate.yml) on your default branch. For example, change `loop="${INPUT_LOOP:-false}"` to `loop="${INPUT_LOOP:-true}"` to repeat the tour after a short pause on scheduled runs.
 - **Authentication** — Start with the built-in Actions token. The workflow requests `contents: write` to publish to its own repository. If GitHub denies the calendar query, you can supply a read-only, public-only token as the Actions secret `GIT_KNIGHT_TOKEN`. Keep private repository access disabled. The images are public.
 
+### Badge days by contribution count
+
+Set the annotation mode to `contributions` and each landing is badged by **how much you shipped that day**, instead of at random:
+
+| Daily contributions | Badge | Default cutoff |
+| ---: | :---: | ---: |
+| 10 or more | `!!` Brilliant | `brilliant=10` |
+| 5–9 | `!` Great | `great=5` |
+| 1–4 | `✓` Best | `best=1` |
+| 0 (or below your `best` cutoff) | random | controlled by `--weights` |
+
+**This is fully configurable per user** — every calendar has a different shape, so tune the cutoffs to yours:
+
+- **Low-activity calendar** (most busy days are 1–3 contributions): lower the cutoffs, e.g. `--contribution-thresholds brilliant=3,great=2,best=1`, or `!!` will almost never appear.
+- **High-volume calendar** (many 10+ days): raise them, e.g. `brilliant=25,great=12,best=3`, so `!!` stays rare and meaningful.
+- **Quiet days are your choice:** a landing below the `best` cutoff is drawn with `--weights`, exactly like random mode. Want every quiet day to be a `??`? Pass `--weights blunder=100`. Want no negative badges on quiet days? Pass `--weights brilliant=5,great=15,best=80`. Unlisted badges get zero weight.
+- Cutoffs must satisfy `brilliant > great > best` (all positive); you may specify just one or two and the rest keep their defaults.
+
+```sh
+# Busy days earn !!, ! or ✓; quiet days are always ?? for this user.
+go run ./cmd/git-knight --user YOUR_USERNAME \
+  --annotation-mode contributions \
+  --contribution-thresholds brilliant=8,great=3,best=1 \
+  --weights blunder=100 --output dist
+```
+
+For the automated daily tour, pick `contributions` (and optionally fill in `contribution_thresholds`) in **Run workflow** for a one-off run. To keep it for scheduled runs, edit the fallbacks in [generate.yml](.github/workflows/generate.yml): change `annotation_mode="${INPUT_ANNOTATION_MODE:-random}"` to `:-contributions`, set the threshold fallback the same way (`"${INPUT_CONTRIBUTION_THRESHOLDS:-brilliant=8,great=3,best=1}"`), and add a weights line such as `args+=(--weights "blunder=100")` next to the other `args+=` lines if you want non-default quiet-day badges.
+
 ## Try it locally
 
 Clone the project with Git and install **Go 1.24 or newer**. The included [sample calendar](testdata/calendar.json) works offline without credentials.
@@ -148,7 +176,7 @@ go run ./cmd/git-knight --fixture testdata/calendar.json --seed 42 \
   --weights brilliant=5,great=15,best=35,inaccuracy=20,mistake=15,blunder=10 --output out
 ```
 
-To use contributions mode for the daily automated tour, pick `contributions` in **Run workflow**, and set the same fallback values in [generate.yml](.github/workflows/generate.yml) if you want scheduled runs to keep it.
+See [Badge days by contribution count](#badge-days-by-contribution-count) for tuning the cutoffs to your own calendar and for keeping contributions mode on scheduled daily runs.
 
 ## Troubleshooting
 
