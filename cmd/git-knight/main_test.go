@@ -162,6 +162,28 @@ func TestOfflineFixtureModesAndOptions(t *testing.T) {
 		}
 	})
 
+	t.Run("contributions mode", func(t *testing.T) {
+		outDir := t.TempDir()
+		var stdout, stderr bytes.Buffer
+		err := run(
+			context.Background(),
+			[]string{"--fixture", fixtureCalendarPath, "--seed", "42", "--annotation-mode", "contributions", "--contribution-thresholds", "brilliant=8,great=3,best=1", "--weights", "blunder=100", "--output", outDir},
+			noEnv,
+			fixedNow,
+			&stdout,
+			&stderr,
+		)
+		if err != nil {
+			t.Fatalf("run failed: %v", err)
+		}
+		for _, name := range expectedSVGFiles {
+			data := assertValidSVGFile(t, filepath.Join(outDir, name))
+			if !strings.Contains(string(data), "contributions") {
+				t.Errorf("%s expected contributions indicator in SVG", name)
+			}
+		}
+	})
+
 	t.Run("loop mode", func(t *testing.T) {
 		outDir := t.TempDir()
 		var stdout, stderr bytes.Buffer
@@ -311,6 +333,10 @@ func TestValidationErrorsProduceNoOutput(t *testing.T) {
 		{
 			name: "invalid weights",
 			args: []string{"--fixture", fixtureCalendarPath, "--weights", "bogus=10"},
+		},
+		{
+			name: "invalid contribution thresholds",
+			args: []string{"--fixture", fixtureCalendarPath, "--annotation-mode", "contributions", "--contribution-thresholds", "brilliant=1,great=5,best=1"},
 		},
 		{
 			name: "missing GITHUB_TOKEN without fixture",

@@ -20,8 +20,14 @@ on:
         options:
           - random
           - heuristic
+          - contributions
         default: random
         required: false
+      contribution_thresholds:
+        description: Minimum daily counts for contributions mode, e.g. brilliant=10,great=5,best=1 (blank uses those defaults)
+        type: string
+        required: false
+        default: ''
       loop:
         description: Enable loop generation
         type: boolean
@@ -58,6 +64,7 @@ jobs:
           INPUT_USERNAME: ${{ inputs.username }}
           INPUT_MOVES: ${{ inputs.moves }}
           INPUT_ANNOTATION_MODE: ${{ inputs.annotation_mode }}
+          INPUT_CONTRIBUTION_THRESHOLDS: ${{ inputs.contribution_thresholds }}
           INPUT_LOOP: ${{ inputs.loop }}
           DEFAULT_USERNAME: ${{ vars.GIT_KNIGHT_USER || github.repository_owner }}
         run: |
@@ -73,6 +80,9 @@ jobs:
 
           # The token is provided only through the environment for the generator.
           args=(--user "$username" --moves "$moves" --annotation-mode "$annotation_mode" --output out)
+          if [[ -n "${INPUT_CONTRIBUTION_THRESHOLDS:-}" ]]; then
+            args+=(--contribution-thresholds "$INPUT_CONTRIBUTION_THRESHOLDS")
+          fi
           if [[ "$loop" == "true" ]]; then
             args+=(--loop)
           fi

@@ -86,7 +86,7 @@ The generator picks the route first, then adds the badges. Changing the badge se
 | `?` | Mistake | 15% |
 | `??` | Blunder | 10% |
 
-**Random** mode draws from the table. **Heuristic** mode compares each jump with the other legal moves. For example, a jump to a busy, unvisited day with several ways out can earn `!!`. Both modes are simulations. You can read the [route planner](internal/knight/planner.go) and [badge rules](internal/annotations/annotations.go) in Go.
+**Random** mode draws from the table. **Heuristic** mode compares each jump with the other legal moves. For example, a jump to a busy, unvisited day with several ways out can earn `!!`. **Contributions** mode badges a landing by that day's contribution count — by default `!!` for 10 or more, `!` for 5 or more, and `✓` for any contribution. A zero-contribution day (or one below your `best` cutoff) falls back to the random draw, so `--weights` still controls those badges. All modes are simulations. You can read the [route planner](internal/knight/planner.go) and [badge rules](internal/annotations/annotations.go) in Go.
 
 ## Customize the daily tour
 
@@ -128,8 +128,9 @@ The [GitHub client](internal/github/client.go) requests calendar totals, dates, 
 | `--output` | Directory for the three SVGs. Defaults to `dist`. |
 | `--moves` | Up to 200 jumps. Defaults to 24. Use `0` for a stationary knight. |
 | `--seed` | Integer for repeatable results with the same calendar and options. Defaults to a value derived from the username and UTC date. |
-| `--annotation-mode` | `random` (default) or `heuristic`. |
-| `--weights` | Relative weights in random mode. Unlisted badges get zero weight. |
+| `--annotation-mode` | `random` (default), `heuristic` or `contributions`. |
+| `--weights` | Relative weights for random draws — all of random mode, and quiet days in contributions mode. Unlisted badges get zero weight. |
+| `--contribution-thresholds` | Contributions mode only. Minimum daily counts for `!!`/`!`/`✓`, e.g. `brilliant=10,great=5,best=1` (the defaults). Days below `best` are drawn at random. |
 | `--loop` | Pause, fade out and repeat. By default the tour plays once. |
 
 For example, make a short looping tour with only `!!` and `??`, with Brilliant three times as likely as Blunder.
@@ -138,6 +139,16 @@ For example, make a short looping tour with only `!!` and `??`, with Brilliant t
 go run ./cmd/git-knight --fixture testdata/calendar.json --seed 42 \
   --moves 12 --loop --weights brilliant=3,blunder=1 --output out
 ```
+
+Badge busy days by their contribution count instead. Quiet days still use the random weights:
+
+```sh
+go run ./cmd/git-knight --fixture testdata/calendar.json --seed 42 \
+  --annotation-mode contributions --contribution-thresholds brilliant=8,great=3,best=1 \
+  --weights brilliant=5,great=15,best=35,inaccuracy=20,mistake=15,blunder=10 --output out
+```
+
+To use contributions mode for the daily automated tour, pick `contributions` in **Run workflow**, and set the same fallback values in [generate.yml](.github/workflows/generate.yml) if you want scheduled runs to keep it.
 
 ## Troubleshooting
 

@@ -30,7 +30,7 @@ func TestDefaultSpecs(t *testing.T) {
 }
 
 func TestParseMode(t *testing.T) {
-	for input, want := range map[string]Mode{" random ": ModeRandom, "HEURISTIC": ModeHeuristic} {
+	for input, want := range map[string]Mode{" random ": ModeRandom, "HEURISTIC": ModeHeuristic, "Contributions": ModeContributions} {
 		got, err := ParseMode(input)
 		if err != nil || got != want {
 			t.Errorf("ParseMode(%q) = %q, %v; want %q", input, got, err, want)
@@ -122,6 +122,82 @@ func TestHeuristicVerdicts(t *testing.T) {
 				t.Fatal("heuristic output depends on seed")
 			}
 		})
+	}
+}
+
+func TestContributionsMode(t *testing.T) {
+	stepWithCount := func(i, count int) knight.Step {
+		return knight.Step{Index: i + 1, To: coord(i), TargetCell: calendar.Cell{Count: count}}
+	}
+	route := knight.Route{Steps: []knight.Step{
+		stepWithCount(0, 25), stepWithCount(1, 10), stepWithCount(2, 9),
+		stepWithCount(3, 5), stepWithCount(4, 4), stepWithCount(5, 1),
+	}}
+	got := mustGenerate(t, route, Config{Mode: ModeContributions, Seed: 42})
+	want := []Kind{KindBrilliant, KindBrilliant, KindGreat, KindGreat, KindBest, KindBest}
+	for i, annotation := range got {
+		if annotation.Kind != want[i] {
+			t.Errorf("step %d (%d contributions) = %s, want %s", i, route.Steps[i].TargetCell.Count, annotation.Kind, want[i])
+		}
+	}
+	// Deterministic for the same seed, and busy days ignore the seed.
+	again := mustGenerate(t, route, Config{Mode: ModeContributions, Seed: 42})
+	if !reflect.DeepEqual(got, again) {
+		t.Fatal("same seed produced different contribution annotations")
+	}
+	other := mustGenerate(t, route, Config{Mode: ModeContributions, Seed: 999})
+	if !reflect.DeepEqual(got, other) {
+		t.Fatal("contribution tiers should not depend on seed when no day falls back to random")
+	}
+}
+
+func TestContributionsModeQuietDaysFallBackToRandom(t *testing.T) {
+	route := knight.Route{Steps: []knight.Step{
+		{Index: 1, TargetCell: calendar.Cell{Count: 0}},
+		{Index: 2, TargetCell: calendar.Cell{Count: 0}},
+	}}
+	// Custom weights fully control zero-contribution days.
+	for _, annotation := range mustGenerate(t, route, Config{
+		Mode: ModeContributions, Seed: 7, Weights: map[Kind]int{KindBlunder: 100},
+	}) {
+		if annotation.Kind != KindBlunder {
+			t.Fatalf("zero-contribution day = %s, want blunder from custom weights", annotation.Kind)
+		}
+	}
+	// Same seed reproduces the fallback draws.
+	a := mustGenerate(t, routeWithSteps(50), Config{Mode: ModeContributions, Seed: 3})
+	b := mustGenerate(t, routeWithSteps(50), Config{Mode: ModeContributions, Seed: 3})
+	if !reflect.DeepEqual(a, b) {
+		t.Fatal("zero-day fallback is not deterministic for a fixed seed")
+	}
+	// A custom Best threshold above 1 sends low days to the random fallback too.
+	low := knight.Route{Steps: []knight.Step{{Index: 1, TargetCell: calendar.Cell{Count: 2}}}}
+	thresholds := ContributionThresholds{Brilliant: 20, Great: 10, Best: 3}
+	for _, annotation := range mustGenerate(t, low, Config{
+		Mode: ModeContributions, Seed: 1, ContributionThresholds: &thresholds,
+		Weights: map[Kind]int{KindMistake: 100},
+	}) {
+		if annotation.Kind != KindMistake {
+			t.Fatalf("below-threshold day = %s, want mistake from custom weights", annotation.Kind)
+		}
+	}
+}
+
+func TestParseContributionThresholds(t *testing.T) {
+	got, err := ParseContributionThresholds("brilliant=8,great=3")
+	if err != nil || got != (ContributionThresholds{Brilliant: 8, Great: 3, Best: 1}) {
+		t.Fatalf("ParseContributionThresholds = %+v, %v", got, err)
+	}
+	for _, input := range []string{"", "brilliant=5,great=5,best=1", "brilliant=5,great=3,best=3", "great=0", "best=-1", "mistake=2", "broken", "best=1,best=2"} {
+		if _, err := ParseContributionThresholds(input); err == nil {
+			t.Errorf("ParseContributionThresholds(%q) unexpectedly succeeded", input)
+		}
+	}
+	route := routeWithSteps(1)
+	for _, thresholds := range []ContributionThresholds{{Brilliant: 1, Great: 2, Best: 3}, {Brilliant: 10, Great: 5, Best: 0}} {
+		if _, err := Generate(route, Config{Mode: ModeContributions, ContributionThresholds: &thresholds}); err == nil {
+			t.Errorf("invalid thresholds %+v unexpectedly accepted", thresholds)
+		}
 	}
 }
 

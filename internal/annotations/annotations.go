@@ -13,8 +13,9 @@ import (
 type Mode string
 
 const (
-	ModeRandom    Mode = "random"
-	ModeHeuristic Mode = "heuristic"
+	ModeRandom        Mode = "random"
+	ModeHeuristic     Mode = "heuristic"
+	ModeContributions Mode = "contributions"
 )
 
 type Kind string
@@ -47,6 +48,70 @@ type Config struct {
 	Mode    Mode
 	Seed    int64
 	Weights map[Kind]int
+	// ContributionThresholds overrides the per-day count cutoffs used by
+	// ModeContributions. Nil means DefaultContributionThresholds().
+	ContributionThresholds *ContributionThresholds
+}
+
+// ContributionThresholds holds the minimum daily contribution count that
+// earns each positive badge in ModeContributions.
+type ContributionThresholds struct {
+	Brilliant int
+	Great     int
+	Best      int
+}
+
+func DefaultContributionThresholds() ContributionThresholds {
+	return ContributionThresholds{Brilliant: 10, Great: 5, Best: 1}
+}
+
+func (t ContributionThresholds) validate() error {
+	if t.Brilliant <= 0 || t.Great <= 0 || t.Best <= 0 {
+		return fmt.Errorf("contribution thresholds must be positive, got brilliant=%d,great=%d,best=%d", t.Brilliant, t.Great, t.Best)
+	}
+	if !(t.Brilliant > t.Great && t.Great > t.Best) {
+		return fmt.Errorf("contribution thresholds must satisfy brilliant > great > best, got brilliant=%d,great=%d,best=%d", t.Brilliant, t.Great, t.Best)
+	}
+	return nil
+}
+
+// ParseContributionThresholds parses e.g. "brilliant=10,great=5,best=1".
+// Omitted kinds keep their defaults.
+func ParseContributionThresholds(s string) (ContributionThresholds, error) {
+	thresholds := DefaultContributionThresholds()
+	if strings.TrimSpace(s) == "" {
+		return thresholds, fmt.Errorf("contribution thresholds must not be empty")
+	}
+	seen := make(map[string]bool)
+	for _, part := range strings.Split(s, ",") {
+		pair := strings.SplitN(strings.TrimSpace(part), "=", 2)
+		if len(pair) != 2 {
+			return thresholds, fmt.Errorf("invalid contribution threshold entry %q (want kind=count)", part)
+		}
+		name := strings.ToLower(strings.TrimSpace(pair[0]))
+		value, err := strconv.Atoi(strings.TrimSpace(pair[1]))
+		if err != nil {
+			return thresholds, fmt.Errorf("contribution threshold for %q must be an integer", pair[0])
+		}
+		if seen[name] {
+			return thresholds, fmt.Errorf("duplicate contribution threshold %q", pair[0])
+		}
+		seen[name] = true
+		switch name {
+		case string(KindBrilliant):
+			thresholds.Brilliant = value
+		case string(KindGreat):
+			thresholds.Great = value
+		case string(KindBest):
+			thresholds.Best = value
+		default:
+			return thresholds, fmt.Errorf("unknown contribution threshold kind %q (want brilliant, great or best)", pair[0])
+		}
+	}
+	if err := thresholds.validate(); err != nil {
+		return thresholds, err
+	}
+	return thresholds, nil
 }
 
 func DefaultSpecs() []Spec {
@@ -66,8 +131,10 @@ func ParseMode(s string) (Mode, error) {
 		return ModeRandom, nil
 	case string(ModeHeuristic):
 		return ModeHeuristic, nil
+	case string(ModeContributions):
+		return ModeContributions, nil
 	default:
-		return "", fmt.Errorf("unknown annotation mode %q (want random or heuristic)", s)
+		return "", fmt.Errorf("unknown annotation mode %q (want random, heuristic or contributions)", s)
 	}
 }
 
@@ -105,7 +172,7 @@ func Generate(route knight.Route, cfg Config) ([]Annotation, error) {
 	if mode == "" {
 		mode = ModeRandom
 	}
-	if mode != ModeRandom && mode != ModeHeuristic {
+	if mode != ModeRandom && mode != ModeHeuristic && mode != ModeContributions {
 		return nil, fmt.Errorf("unknown annotation mode %q", mode)
 	}
 	if len(route.Steps) == 0 {
@@ -122,6 +189,38 @@ func Generate(route knight.Route, cfg Config) ([]Annotation, error) {
 		for _, step := range route.Steps {
 			spec := draw(specs, rng)
 			out = append(out, Annotation{step.Index, spec.Kind, spec.Symbol, spec.Label, "Simulated knight tour annotation"})
+		}
+		return out, nil
+	}
+	if mode == ModeContributions {
+		thresholds := DefaultContributionThresholds()
+		if cfg.ContributionThresholds != nil {
+			thresholds = *cfg.ContributionThresholds
+		}
+		if err := thresholds.validate(); err != nil {
+			return nil, err
+		}
+		specs, err := randomSpecs(cfg.Weights)
+		if err != nil {
+			return nil, err
+		}
+		rng := rand.New(rand.NewSource(cfg.Seed ^ int64(0x517cc1b727220a95)))
+		for _, step := range route.Steps {
+			count := landingCount(step)
+			switch {
+			case count >= thresholds.Brilliant:
+				spec := specFor(KindBrilliant)
+				out = append(out, Annotation{step.Index, spec.Kind, spec.Symbol, spec.Label, fmt.Sprintf("Landed on a %d-contribution day", count)})
+			case count >= thresholds.Great:
+				spec := specFor(KindGreat)
+				out = append(out, Annotation{step.Index, spec.Kind, spec.Symbol, spec.Label, fmt.Sprintf("Landed on a %d-contribution day", count)})
+			case count >= thresholds.Best:
+				spec := specFor(KindBest)
+				out = append(out, Annotation{step.Index, spec.Kind, spec.Symbol, spec.Label, fmt.Sprintf("Landed on a %d-contribution day", count)})
+			default:
+				spec := draw(specs, rng)
+				out = append(out, Annotation{step.Index, spec.Kind, spec.Symbol, spec.Label, "Simulated knight tour annotation"})
+			}
 		}
 		return out, nil
 	}
@@ -228,6 +327,21 @@ func evaluate(step knight.Step) (Spec, string) {
 		return specFor(KindGreat), "Unvisited contribution square with onward continuation"
 	}
 	return specFor(KindBest), "Sound continuation across the available route"
+}
+
+// landingCount returns the contribution count of the square a step lands
+// on, preferring the step's target cell and falling back to the matching
+// evaluated candidate.
+func landingCount(step knight.Step) int {
+	if step.TargetCell.Count > 0 {
+		return step.TargetCell.Count
+	}
+	for _, candidate := range step.Candidates {
+		if candidate.To == step.To {
+			return candidate.Contribution
+		}
+	}
+	return step.TargetCell.Count
 }
 
 func specFor(kind Kind) Spec {

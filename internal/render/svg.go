@@ -682,6 +682,9 @@ func footerCaption(moveCount int, mode annotations.Mode, gridW float64) string {
 	if mode == annotations.ModeHeuristic {
 		return fmt.Sprintf("git-knight · simulated tour (%d %s, heuristic)", moveCount, unit)
 	}
+	if mode == annotations.ModeContributions {
+		return fmt.Sprintf("git-knight · simulated tour (%d %s, contributions)", moveCount, unit)
+	}
 	return fmt.Sprintf("git-knight · simulated tour (%d %s)", moveCount, unit)
 }
 
@@ -707,6 +710,8 @@ func buildAccessibleText(username string, totalContribs, moveCount int, mode ann
 	}
 	if mode == annotations.ModeHeuristic {
 		b.WriteString(" with heuristic annotations")
+	} else if mode == annotations.ModeContributions {
+		b.WriteString(" with contribution-based annotations (busy days earn !!, ! or ✓; quiet days are drawn at random)")
 	} else if mode == annotations.ModeRandom {
 		b.WriteString(" with playful random annotations")
 	}

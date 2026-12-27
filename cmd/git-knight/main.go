@@ -70,6 +70,7 @@ func run(
 		outDir         string
 		annotationMode string
 		weightsStr     string
+		thresholdsStr  string
 		loop           bool
 	)
 
@@ -80,8 +81,9 @@ func run(
 	fs.StringVar(&seedStr, "seed", "", "Explicit base-10 int64 seed for deterministic tour and annotations")
 	fs.IntVar(&moves, "moves", knight.DefaultMaxMoves, "Maximum number of knight moves (0..200)")
 	fs.StringVar(&outDir, "output", "dist", "Output directory for generated SVG files")
-	fs.StringVar(&annotationMode, "annotation-mode", string(annotations.ModeRandom), "Annotation mode: random or heuristic")
-	fs.StringVar(&weightsStr, "weights", "", "Comma-separated weight overrides for random mode (e.g. brilliant=5,great=15,best=35,inaccuracy=20,mistake=15,blunder=10)")
+	fs.StringVar(&annotationMode, "annotation-mode", string(annotations.ModeRandom), "Annotation mode: random, heuristic or contributions")
+	fs.StringVar(&weightsStr, "weights", "", "Comma-separated weight overrides for random draws (random mode, and quiet days in contributions mode; e.g. brilliant=5,great=15,best=35,inaccuracy=20,mistake=15,blunder=10)")
+	fs.StringVar(&thresholdsStr, "contribution-thresholds", "", "Minimum daily contribution counts for contributions mode (e.g. brilliant=10,great=5,best=1; defaults brilliant=10,great=5,best=1)")
 	fs.BoolVar(&loop, "loop", false, "Enable slow pause-and-fade looping animation in animated SVGs")
 
 	if err := fs.Parse(args); err != nil {
@@ -121,6 +123,15 @@ func run(
 		if err != nil {
 			return fmt.Errorf("invalid --weights: %w", err)
 		}
+	}
+
+	var thresholds *annotations.ContributionThresholds
+	if thresholdsStr != "" {
+		parsed, parseErr := annotations.ParseContributionThresholds(thresholdsStr)
+		if parseErr != nil {
+			return fmt.Errorf("invalid --contribution-thresholds: %w", parseErr)
+		}
+		thresholds = &parsed
 	}
 
 	var (
@@ -178,9 +189,10 @@ func run(
 	})
 
 	annots, err := annotations.Generate(route, annotations.Config{
-		Mode:    mode,
-		Seed:    seed,
-		Weights: weights,
+		Mode:                   mode,
+		Seed:                   seed,
+		Weights:                weights,
+		ContributionThresholds: thresholds,
 	})
 	if err != nil {
 		return fmt.Errorf("generate annotations: %w", err)
