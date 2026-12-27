@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+
+      - name: Check formatting
+        shell: bash
+        run: |
+          files="$(gofmt -l .)"
+          if [[ -n "$files" ]]; then
+            echo "Go files need formatting:"
+            while IFS= read -r file; do
+              [[ -z "$file" ]] && continue
+              echo "::error file=$file::File is not gofmt-formatted"
+              gofmt -d "$file"
+            done <<< "$files"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Test with race detector
+        run: go test -race ./...
+
+      - name: Build binary
+        run: go build -o bin/git-knight ./cmd/git-knight
+
+      - name: Generate SVG assets from offline fixture
+        run: ./bin/git-knight --fixture testdata/calendar.json --seed 42 --moves 24 --output dist-ci
+
+      - name: Validate generated SVG assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in \
+            dist-ci/git-knight-light.svg \
+            dist-ci/git-knight-dark.svg \
+            dist-ci/git-knight-static.svg; do
+            test -s "$file" || { echo "::error::$file is missing or empty"; exit 1; }
+          done

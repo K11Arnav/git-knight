@@ -1,5 +1,165 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+# git-knight ♞
 
-# git knight
+Turn your GitHub contribution calendar into an animated knight’s tour for your profile README.
 
-Created in [T3 Code](https://t3.codes).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./dist/git-knight-dark.svg">
+  <img alt="A chess knight jumping across K11Arnav’s contribution calendar, leaving a trail of outlined days" src="./dist/git-knight-light.svg">
+</picture>
+
+[Add it to your profile](#add-it-to-your-profile) · [Try it locally](#try-it-locally) · [View the static example](./dist/git-knight-static.svg)
+
+Each day, git-knight picks a new route across your contributions. The knight makes 24 legal jumps in about 25 seconds, then rests on its last square. Each landing gets a chess symbol. A red `??` on a busy Tuesday says nothing about the code you shipped that day.
+
+The board is a separate SVG image. GitHub’s own contribution chart stays where it is. You don’t need a chess account, a server, or a local Go installation to use it on your profile.
+
+## Add it to your profile
+
+The easiest setup uses two public repositories. Your fork of `git-knight` generates the images each day. Your profile repository displays them with one HTML snippet.
+
+### 1. Generate your first tour
+
+1. [Fork git-knight](https://github.com/K11Arnav/git-knight/fork) to your personal account. Keep the name `git-knight` and copy just the default branch.
+2. In **your fork**, open **Actions** and enable workflows if prompted. Select **Generate SVG assets**. If you see **Enable workflow**, click it to enable the [daily schedule](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
+3. Click **Run workflow**, select `main`, leave the username blank to use your account, and click **Run workflow** again.
+4. When the run succeeds, open **Code**, switch to the new `output` branch, and open `git-knight-light.svg`. You should see your own calendar.
+
+The [workflow](.github/workflows/generate.yml) is scheduled for **03:17 UTC daily**. It checks all three images before publishing. If generation fails, the previous images stay available.
+
+> **Keep `output` dedicated to git-knight.** Each publish replaces the contents of that branch with the three SVGs. If another workflow already uses `output`, run git-knight in a separate fork.
+
+### 2. Paste this into your README
+
+Open `README.md` in your public **`YOUR_USERNAME/YOUR_USERNAME`** repository. If you don’t have one yet, follow [GitHub’s profile README guide](https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme).
+
+Replace **both** occurrences of `YOUR_USERNAME` with your GitHub login. If you renamed the fork, change the repository name between your login and `/output/` in both URLs.
+
+```html
+<picture>
+  <source media="(prefers-color-scheme: dark)"
+          srcset="https://raw.githubusercontent.com/YOUR_USERNAME/git-knight/output/git-knight-dark.svg">
+  <img alt="A knight’s tour across my GitHub contribution calendar"
+       src="https://raw.githubusercontent.com/YOUR_USERNAME/git-knight/output/git-knight-light.svg">
+</picture>
+```
+
+Preview the README and commit the change. The image switches between light and dark themes and respects reduced-motion preferences. The URLs stay the same when the tour changes.
+
+For a still image, use this single Markdown line instead.
+
+```md
+![Final position of a knight’s tour across my GitHub contribution calendar](https://raw.githubusercontent.com/YOUR_USERNAME/git-knight/output/git-knight-static.svg)
+```
+
+<details>
+<summary>Prefer to run everything in your profile repository?</summary>
+
+First make sure the `output` branch is unused. The workflow also needs `bin/git-knight` and `out/` for temporary build files. Keep those paths out of version control.
+
+1. Copy `go.mod`, [cmd/](cmd/), [internal/](internal/), [testdata/](testdata/) and [LICENSE](LICENSE) into `tools/git-knight/` in your profile repository. Keep the module name in `go.mod` unchanged.
+2. Copy [generate.yml](.github/workflows/generate.yml) to `.github/workflows/generate.yml` in the profile repository. Replace the **Build binary** step with the following step, keeping it aligned with the other steps.
+
+   ```yaml
+   - name: Build binary
+     run: go build -C tools/git-knight -o "$GITHUB_WORKSPACE/bin/git-knight" ./cmd/git-knight
+   ```
+
+3. Commit those files to your default branch and run **Generate SVG assets** there.
+4. In the embed above, change `YOUR_USERNAME/git-knight/output/` to `YOUR_USERNAME/YOUR_USERNAME/output/`, then replace every `YOUR_USERNAME` with your login.
+
+</details>
+
+## How the knight moves
+
+Each column is a week, with Sunday at the top. Green squares show contribution activity. Even a day with zero contributions is a legal landing square. Empty spaces outside the calendar’s date range are off limits.
+
+The knight starts near the left edge. Each jump moves two squares horizontally and one vertically, or vice versa. It favors unvisited days with contributions, looks ahead for possible jumps, and can revisit a day to keep moving.
+
+The generator picks the route first, then adds the badges. Changing the badge settings leaves the jumps alone.
+
+| Badge | Meaning | Default chance |
+| :---: | --- | ---: |
+| `!!` | Brilliant | 5% |
+| `!` | Great | 15% |
+| `✓` | Best | 35% |
+| `?!` | Inaccuracy | 20% |
+| `?` | Mistake | 15% |
+| `??` | Blunder | 10% |
+
+**Random** mode draws from the table. **Heuristic** mode compares each jump with the other legal moves. For example, a jump to a busy, unvisited day with several ways out can earn `!!`. Both modes are simulations. You can read the [route planner](internal/knight/planner.go) and [badge rules](internal/annotations/annotations.go) in Go.
+
+## Customize the daily tour
+
+The **Run workflow** form lets you try a different username, move count, annotation mode, or loop setting for **one run**. The next scheduled run uses the defaults again.
+
+- **Calendar owner** — Set the repository variable `GIT_KNIGHT_USER` under **Settings → Secrets and variables → Actions → Variables**. The image URLs still point to the repository that runs the workflow.
+- **Length, badges and looping** — Edit the fallback values in [generate.yml](.github/workflows/generate.yml) on your default branch. For example, change `loop="${INPUT_LOOP:-false}"` to `loop="${INPUT_LOOP:-true}"` to repeat the tour after a short pause on scheduled runs.
+- **Authentication** — Start with the built-in Actions token. The workflow requests `contents: write` to publish to its own repository. If GitHub denies the calendar query, you can supply a read-only, public-only token as the Actions secret `GIT_KNIGHT_TOKEN`. Keep private repository access disabled. The images are public.
+
+## Try it locally
+
+Clone the project with Git and install **Go 1.24 or newer**. The included [sample calendar](testdata/calendar.json) works offline without credentials.
+
+```sh
+git clone https://github.com/K11Arnav/git-knight.git
+cd git-knight
+```
+
+From the repository root, generate a repeatable tour with a fixed seed.
+
+```sh
+go run ./cmd/git-knight --fixture testdata/calendar.json --seed 42 --output out
+```
+
+Open `out/git-knight-light.svg` or `out/git-knight-dark.svg` in a browser to watch the tour. `out/git-knight-static.svg` shows the final position in the light theme. Each file is self-contained, with no JavaScript, external fonts, or remote images.
+
+For live data, set `GITHUB_TOKEN` in your environment to a token with public-only access. Replace `YOUR_USERNAME` with the account to display.
+
+```sh
+go run ./cmd/git-knight --user YOUR_USERNAME --output out
+```
+
+The [GitHub client](internal/github/client.go) requests calendar totals, dates, counts and activity levels through GraphQL. A failed live request stops generation. The sample data is only used when you pass `--fixture`.
+
+| Flag | What it controls |
+| --- | --- |
+| `--user` | GitHub login for live data. With a fixture, sets the name used in the image and for the daily seed. |
+| `--fixture` | Read a local calendar JSON file instead of contacting GitHub. |
+| `--output` | Directory for the three SVGs. Defaults to `dist`. |
+| `--moves` | Up to 200 jumps. Defaults to 24. Use `0` for a stationary knight. |
+| `--seed` | Integer for repeatable results with the same calendar and options. Defaults to a value derived from the username and UTC date. |
+| `--annotation-mode` | `random` (default) or `heuristic`. |
+| `--weights` | Relative weights in random mode. Unlisted badges get zero weight. |
+| `--loop` | Pause, fade out and repeat. By default the tour plays once. |
+
+For example, make a short looping tour with only `!!` and `??`, with Brilliant three times as likely as Blunder.
+
+```sh
+go run ./cmd/git-knight --fixture testdata/calendar.json --seed 42 \
+  --moves 12 --loop --weights brilliant=3,blunder=1 --output out
+```
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| No **Run workflow** button | Open **Generate SVG assets** in your own fork. Check that Actions is enabled and [the workflow is on the default branch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow). |
+| Broken image | Open the raw image URL in a signed-out browser. Check that the fork is public, the first run succeeded, and the URL points to `output`. |
+| The example still shows K11Arnav | The preview at the top of this project uses a saved snapshot in `dist/`. Your profile should reference your fork’s `output` branch. |
+| The knight stopped moving | The default tour ends after about 25 seconds. Check reduced-motion settings and the filename, or enable looping for repeats. |
+| Publishing fails with a permissions error | Check repository or organization rules for writes to `output`. The optional calendar token only affects fetching data. |
+
+## Development
+
+The generator uses only the Go standard library. To run the same checks as [CI](.github/workflows/ci.yml), start at the repository root.
+
+```sh
+gofmt -l .
+go vet ./...
+go test ./...
+go test -race ./...
+go build -o bin/git-knight ./cmd/git-knight
+./bin/git-knight --fixture testdata/calendar.json --seed 42 --moves 24 --output dist-ci
+```
+
+Inspired by [Platane/snk](https://github.com/Platane/snk). Released under the [MIT License](LICENSE).

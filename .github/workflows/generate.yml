@@ -1,0 +1,133 @@
+name: Generate SVG assets
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      username:
+        description: GitHub username to generate assets for (defaults to repository owner)
+        type: string
+        required: false
+      moves:
+        description: Number of moves
+        type: string
+        default: '24'
+        required: false
+      annotation_mode:
+        description: Annotation selection mode
+        type: choice
+        options:
+          - random
+          - heuristic
+        default: random
+        required: false
+      loop:
+        description: Enable loop generation
+        type: boolean
+        default: false
+        required: false
+
+concurrency:
+  group: git-knight-generate
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27.5'
+          cache: false
+
+      - name: Build binary
+        run: go build -o bin/git-knight ./cmd/git-knight
+
+      - name: Generate, validate, and publish SVG assets
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GIT_KNIGHT_TOKEN || github.token }}
+          INPUT_USERNAME: ${{ inputs.username }}
+          INPUT_MOVES: ${{ inputs.moves }}
+          INPUT_ANNOTATION_MODE: ${{ inputs.annotation_mode }}
+          INPUT_LOOP: ${{ inputs.loop }}
+          DEFAULT_USERNAME: ${{ vars.GIT_KNIGHT_USER || github.repository_owner }}
+        run: |
+          set -euo pipefail
+
+          username="${INPUT_USERNAME:-}"
+          if [[ -z "$username" ]]; then
+            username="$DEFAULT_USERNAME"
+          fi
+          moves="${INPUT_MOVES:-24}"
+          annotation_mode="${INPUT_ANNOTATION_MODE:-random}"
+          loop="${INPUT_LOOP:-false}"
+
+          # The token is provided only through the environment for the generator.
+          args=(--user "$username" --moves "$moves" --annotation-mode "$annotation_mode" --output out)
+          if [[ "$loop" == "true" ]]; then
+            args+=(--loop)
+          fi
+          ./bin/git-knight "${args[@]}"
+
+          # Validate the complete asset set before checking out or changing output.
+          assets=(
+            git-knight-light.svg
+            git-knight-dark.svg
+            git-knight-static.svg
+          )
+          for asset in "${assets[@]}"; do
+            file="out/$asset"
+            test -s "$file" || { echo "::error::$file is missing or empty"; exit 1; }
+            [[ "$(head -c 4 "$file")" == "<svg" ]] || {
+              echo "::error::$file does not start with <svg"
+              exit 1
+            }
+            grep -q '</svg>' "$file" || {
+              echo "::error::$file has no closing SVG tag"
+              exit 1
+            }
+            if [[ -n "${GITHUB_TOKEN:-}" ]] && grep -Fq -- "$GITHUB_TOKEN" "$file"; then
+              echo "::error::$file contains a token-like secret"
+              exit 1
+            fi
+          done
+
+          # Keep validated assets outside the worktree while switching branches.
+          publish_dir="$(mktemp -d)"
+          trap 'rm -rf "$publish_dir"' EXIT
+          cp -- "${assets[@]/#/out/}" "$publish_dir/"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin output >/dev/null 2>&1; then
+            git fetch origin output
+            git checkout -B output FETCH_HEAD
+          else
+            git checkout --orphan output
+          fi
+
+          # Remove prior branch contents, then stage only the three validated SVGs.
+          git rm -rf --ignore-unmatch .
+          cp -- "$publish_dir/"*.svg .
+          git add -- \
+            git-knight-light.svg \
+            git-knight-dark.svg \
+            git-knight-static.svg
+
+          if git diff --cached --quiet; then
+            echo "Generated assets are unchanged; skipping publish."
+            exit 0
+          fi
+
+          git commit -m "Update generated SVG assets"
+          git push origin output
