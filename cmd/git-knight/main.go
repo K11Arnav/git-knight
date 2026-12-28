@@ -84,7 +84,7 @@ func run(
 	fs.StringVar(&annotationMode, "annotation-mode", string(annotations.ModeRandom), "Annotation mode: random, heuristic or contributions")
 	fs.StringVar(&weightsStr, "weights", "", "Comma-separated weight overrides for random draws (random mode, and quiet days in contributions mode; e.g. brilliant=5,great=15,best=35,inaccuracy=20,mistake=15,blunder=10)")
 	fs.StringVar(&thresholdsStr, "contribution-thresholds", "", "Minimum daily contribution counts for contributions mode (e.g. brilliant=10,great=5,best=1; defaults brilliant=10,great=5,best=1)")
-	fs.BoolVar(&loop, "loop", false, "Enable slow pause-and-fade looping animation in animated SVGs")
+	fs.BoolVar(&loop, "loop", true, "Cycle through randomized tours indefinitely (use --loop=false for one tour)")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -183,19 +183,19 @@ func run(
 		return fmt.Errorf("build calendar board: %w", err)
 	}
 
-	route := knight.Plan(board, knight.PlanOptions{
-		MaxMoves: moves,
-		Seed:     seed,
-	})
-
-	annots, err := annotations.Generate(route, annotations.Config{
-		Mode:                   mode,
-		Seed:                   seed,
-		Weights:                weights,
-		ContributionThresholds: thresholds,
-	})
-	if err != nil {
-		return fmt.Errorf("generate annotations: %w", err)
+	routes := knight.PlanTours(board, knight.PlanOptions{MaxMoves: moves, Seed: seed}, loop)
+	tours := make([]render.Tour, len(routes))
+	for i, route := range routes {
+		annots, err := annotations.Generate(route, annotations.Config{
+			Mode:                   mode,
+			Seed:                   route.Seed,
+			Weights:                weights,
+			ContributionThresholds: thresholds,
+		})
+		if err != nil {
+			return fmt.Errorf("generate annotations: %w", err)
+		}
+		tours[i] = render.Tour{Route: route, Annotations: annots}
 	}
 
 	artifacts := []svgArtifact{
@@ -205,6 +205,7 @@ func run(
 				Theme:          render.ThemeLight,
 				Animated:       true,
 				Loop:           loop,
+				RandomStart:    !hasExplicit,
 				AnnotationMode: mode,
 				Username:       board.Username,
 			},
@@ -215,6 +216,7 @@ func run(
 				Theme:          render.ThemeDark,
 				Animated:       true,
 				Loop:           loop,
+				RandomStart:    !hasExplicit,
 				AnnotationMode: mode,
 				Username:       board.Username,
 			},
@@ -233,7 +235,7 @@ func run(
 
 	// Render all SVG outputs in memory before touching the output directory.
 	for i := range artifacts {
-		data, renderErr := render.Render(board, route, annots, artifacts[i].opts)
+		data, renderErr := render.RenderTours(board, tours, artifacts[i].opts)
 		if renderErr != nil {
 			return fmt.Errorf("render %s: %w", artifacts[i].filename, renderErr)
 		}
@@ -267,7 +269,8 @@ func run(
 	fmt.Fprintf(&summary, "  user:          %s\n", displayUser)
 	fmt.Fprintf(&summary, "  source:        %s\n", source)
 	fmt.Fprintf(&summary, "  contributions: %d\n", board.TotalContributions)
-	fmt.Fprintf(&summary, "  moves:         %d (requested %d)\n", len(route.Steps), moves)
+	fmt.Fprintf(&summary, "  moves:         %d (requested %d)\n", len(routes[0].Steps), moves)
+	fmt.Fprintf(&summary, "  tours:         %d\n", len(tours))
 	fmt.Fprintf(&summary, "  seed:          %d\n", seed)
 	fmt.Fprintf(&summary, "  annotations:   %s\n", mode)
 	fmt.Fprintf(&summary, "  loop:          %t\n", loop)

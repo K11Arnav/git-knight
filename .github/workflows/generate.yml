@@ -29,9 +29,9 @@ on:
         required: false
         default: ''
       loop:
-        description: Enable loop generation
+        description: Cycle through randomized tours indefinitely
         type: boolean
-        default: false
+        default: true
         required: false
 
 concurrency:
@@ -76,16 +76,14 @@ jobs:
           fi
           moves="${INPUT_MOVES:-24}"
           annotation_mode="${INPUT_ANNOTATION_MODE:-random}"
-          loop="${INPUT_LOOP:-false}"
+          loop="${INPUT_LOOP:-true}"
 
           # The token is provided only through the environment for the generator.
           args=(--user "$username" --moves "$moves" --annotation-mode "$annotation_mode" --output out)
           if [[ -n "${INPUT_CONTRIBUTION_THRESHOLDS:-}" ]]; then
             args+=(--contribution-thresholds "$INPUT_CONTRIBUTION_THRESHOLDS")
           fi
-          if [[ "$loop" == "true" ]]; then
-            args+=(--loop)
-          fi
+          args+=("--loop=$loop")
           ./bin/git-knight "${args[@]}"
 
           # Validate the complete asset set before checking out or changing output.

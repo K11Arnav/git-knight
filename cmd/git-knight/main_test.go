@@ -420,3 +420,42 @@ func TestLivePublicCalendar(t *testing.T) {
 		assertValidSVGFile(t, filepath.Join(outDir, name))
 	}
 }
+
+func TestTourPlayback(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		flags       []string
+		count       int
+		randomStart bool
+	}{
+		{"default", nil, 12, true},
+		{"fixed seed", []string{"--seed", "0"}, 12, false},
+		{"once", []string{"--loop=false"}, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := t.TempDir()
+			args := append([]string{"--fixture", fixtureCalendarPath, "--output", out}, tc.flags...)
+			if err := run(context.Background(), args, noEnv, fixedNow, io.Discard, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range expectedSVGFiles {
+				s := string(assertValidSVGFile(t, filepath.Join(out, name)))
+				if name == "git-knight-static.svg" {
+					if strings.Contains(s, "@keyframes") || strings.Count(s, "class=\"gk-tour ") != 1 {
+						t.Fatal("expected one still tour")
+					}
+					continue
+				}
+				if strings.Count(s, "@keyframes gk-move-") != tc.count || strings.Count(s, "class=\"gk-tour ") != tc.count || strings.Count(s, "class=\"gk-badge gk-b-") != 24*tc.count {
+					t.Fatalf("%s missing routes or landing badges", name)
+				}
+				if strings.Contains(s, "random(--gk-start") != tc.randomStart || strings.Contains(s, "infinite") != (tc.count > 1) {
+					t.Fatalf("%s incorrect playback settings", name)
+				}
+				if tc.count > 1 && !strings.Contains(s, "gk-loop-fade 321.00s linear 294.25s infinite") {
+					t.Fatalf("%s missing final time slot", name)
+				}
+			}
+		})
+	}
+}

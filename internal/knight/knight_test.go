@@ -440,3 +440,39 @@ func assertRouteLegal(t *testing.T, board *calendar.Board, route Route, maxMoves
 		cur = step.To
 	}
 }
+
+func TestLoopRoutes(t *testing.T) {
+	board := makeRectBoard(53, nil)
+	opts := PlanOptions{MaxMoves: 24, Seed: 42}
+	routes := PlanTours(board, opts, true)
+	if len(routes) != 12 || !reflect.DeepEqual(routes, PlanTours(board, opts, true)) {
+		t.Fatal("expected twelve reproducible routes")
+	}
+	starts := map[calendar.Coord]bool{}
+	left, right := 0, 0
+	for _, route := range routes {
+		assertRouteLegal(t, board, route, opts.MaxMoves)
+		if starts[route.Start] || len(route.Steps) != opts.MaxMoves {
+			t.Fatalf("duplicate start or incomplete route at %v", route.Start)
+		}
+		starts[route.Start] = true
+		for _, step := range route.Steps {
+			if step.To.X < step.From.X {
+				left++
+			} else {
+				right++
+			}
+		}
+	}
+	if left < 100 || right < 100 {
+		t.Fatalf("expected substantial travel both ways, got %d left and %d right", left, right)
+	}
+	if got := PlanTours(board, PlanOptions{MaxMoves: 200}, true); len(got) != 2 {
+		t.Fatalf("expected two long tours, got %d", len(got))
+	}
+	pair := makeCustomBoard(3, 3, []calendar.Coord{{X: 0, Y: 0}, {X: 1, Y: 2}})
+	got := PlanTours(pair, opts, true)
+	if len(got) != 2 || got[0].Start == got[1].Start {
+		t.Fatal("a single legal edge should alternate between its endpoints")
+	}
+}

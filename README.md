@@ -7,11 +7,30 @@ Turn your GitHub contribution calendar into an animated knight’s tour for your
   <img alt="A chess knight jumping across K11Arnav’s contribution calendar, leaving a trail of outlined days" src="./dist/git-knight-light.svg">
 </picture>
 
-[Add it to your profile](#add-it-to-your-profile) · [Try it locally](#try-it-locally) · [View the static example](./dist/git-knight-static.svg)
+[Add it to your profile](#add-it-to-your-profile) · [Agent prompt](#paste-this-in-your-agent-ide) · [Try it locally](#try-it-locally) · [View the static example](./dist/git-knight-static.svg)
 
-Each day, git-knight picks a new route across your contributions. The knight makes 24 legal jumps in about 25 seconds, then rests on its last square. Each landing gets a chess symbol. A red `??` on a busy Tuesday says nothing about the code you shipped that day.
+The knight jumps in both directions across your calendar. After 24 legal moves, the trail fades and a different tour begins. The animation loops indefinitely. Each landing gets a chess symbol. A red `??` on a busy Tuesday says nothing about the code you shipped that day.
 
 The board is a separate SVG image. GitHub’s own contribution chart stays where it is. You don’t need a chess account, a server, or a local Go installation to use it on your profile.
+
+## Paste this in your agent IDE
+
+Copy this prompt into your coding agent to set up git-knight for your own profile.
+
+```text
+Add git-knight to my GitHub profile using https://github.com/K11Arnav/git-knight.
+Read the setup guide and identify my GitHub username. Ask if it’s unclear.
+
+Use my existing git-knight fork or help me create one. Check that its output
+branch is unused or already belongs to git-knight. Enable the daily workflow
+and run Generate SVG assets with looping on and 24 moves. Use the built-in
+Actions token. Never put credentials in a file or paste them into chat.
+
+Verify the light and dark SVG URLs work publicly and show my calendar.
+In my username/username README, add or update one theme-aware <picture>
+using my fork’s output URLs and descriptive alt text. Preserve the rest of
+my README. Show me the diff and ask before publishing the profile change.
+```
 
 ## Add it to your profile
 
@@ -73,7 +92,11 @@ First make sure the `output` branch is unused. The workflow also needs `bin/git-
 
 Each column is a week, with Sunday at the top. Green squares show contribution activity. Even a day with zero contributions is a legal landing square. Empty spaces outside the calendar’s date range are off limits.
 
-The knight starts near the left edge. Each jump moves two squares horizontally and one vertically, or vice versa. It favors unvisited days with contributions, looks ahead for possible jumps, and can revisit a day to keep moving.
+Each jump moves two squares horizontally and one vertically, or vice versa. It favors unvisited days with contributions, looks ahead for possible jumps, and can revisit a day to keep moving.
+
+The daily workflow generates **12 randomized routes** for a full calendar at the default length. Each starts in a different part of the year. Browsers with CSS `random()` support can pick a different opening route on each load. Other browsers start with the first route. An explicit `--seed` fixes the starting route too.
+
+The SVG plays one tour about every 27 seconds. It repeats the sequence after roughly five minutes because the routes are built into the image. The next daily run creates a new set. Very short calendars and longer tours can have fewer routes to keep the file small.
 
 The generator picks the route first, then adds the badges. Changing the badge settings leaves the jumps alone.
 
@@ -93,7 +116,7 @@ The generator picks the route first, then adds the badges. Changing the badge se
 The **Run workflow** form lets you try a different username, move count, annotation mode, or loop setting for **one run**. The next scheduled run uses the defaults again.
 
 - **Calendar owner** — Set the repository variable `GIT_KNIGHT_USER` under **Settings → Secrets and variables → Actions → Variables**. The image URLs still point to the repository that runs the workflow.
-- **Length, badges and looping** — Edit the fallback values in [generate.yml](.github/workflows/generate.yml) on your default branch. For example, change `loop="${INPUT_LOOP:-false}"` to `loop="${INPUT_LOOP:-true}"` to repeat the tour after a short pause on scheduled runs.
+- **Length, badges and looping** — Edit the fallback values in [generate.yml](.github/workflows/generate.yml) on your default branch. For example, change `loop="${INPUT_LOOP:-true}"` to `loop="${INPUT_LOOP:-false}"` to play just one tour on scheduled runs.
 - **Authentication** — Start with the built-in Actions token. The workflow requests `contents: write` to publish to its own repository. If GitHub denies the calendar query, you can supply a read-only, public-only token as the Actions secret `GIT_KNIGHT_TOKEN`. Keep private repository access disabled. The images are public.
 
 ### Badge days by contribution count
@@ -139,7 +162,7 @@ From the repository root, generate a repeatable tour with a fixed seed.
 go run ./cmd/git-knight --fixture testdata/calendar.json --seed 42 --output out
 ```
 
-Open `out/git-knight-light.svg` or `out/git-knight-dark.svg` in a browser to watch the tour. `out/git-knight-static.svg` shows the final position in the light theme. Each file is self-contained, with no JavaScript, external fonts, or remote images.
+Open `out/git-knight-light.svg` or `out/git-knight-dark.svg` in a browser to watch the tour. `out/git-knight-static.svg` shows the first tour’s final position in the light theme. Each file is self-contained, with no JavaScript, external fonts, or remote images.
 
 For live data, set `GITHUB_TOKEN` in your environment to a token with public-only access. Replace `YOUR_USERNAME` with the account to display.
 
@@ -159,7 +182,7 @@ The [GitHub client](internal/github/client.go) requests calendar totals, dates, 
 | `--annotation-mode` | `random` (default), `heuristic` or `contributions`. |
 | `--weights` | Relative weights for random draws — all of random mode, and quiet days in contributions mode. Unlisted badges get zero weight. |
 | `--contribution-thresholds` | Contributions mode only. Minimum daily counts for `!!`/`!`/`✓`, e.g. `brilliant=10,great=5,best=1` (the defaults). Days below `best` are drawn at random. |
-| `--loop` | Pause, fade out and repeat. By default the tour plays once. |
+| `--loop` | Loop through randomized tours by default. Use `--loop=false` to play once. |
 
 For example, make a short looping tour with only `!!` and `??`, with Brilliant three times as likely as Blunder.
 
@@ -185,7 +208,7 @@ See [Badge days by contribution count](#badge-days-by-contribution-count) for tu
 | No **Run workflow** button | Open **Generate SVG assets** in your own fork. Check that Actions is enabled and [the workflow is on the default branch](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow). |
 | Broken image | Open the raw image URL in a signed-out browser. Check that the fork is public, the first run succeeded, and the URL points to `output`. |
 | The example still shows K11Arnav | The preview at the top of this project uses a saved snapshot in `dist/`. Your profile should reference your fork’s `output` branch. |
-| The knight stopped moving | The default tour ends after about 25 seconds. Check reduced-motion settings and the filename, or enable looping for repeats. |
+| The knight stopped moving | Allow a few seconds for the trail to fade. Check that looping is enabled, the URL uses the light or dark SVG, and your device allows motion. |
 | Publishing fails with a permissions error | Check repository or organization rules for writes to `output`. The optional calendar token only affects fetching data. |
 
 ## Development

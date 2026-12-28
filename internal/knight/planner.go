@@ -4,7 +4,6 @@ import (
 	"hash/fnv"
 	"math"
 	"math/rand"
-	"sort"
 	"strings"
 	"time"
 
@@ -14,7 +13,11 @@ import (
 // DefaultMaxMoves is the default number of knight moves planned for a calendar tour.
 const DefaultMaxMoves = 24
 
-const scoreTemperature = 4.0
+const (
+	scoreTemperature = 4.0
+	maxTours         = 12
+	maxAnimatedSteps = 400
+)
 
 // CandidateEval captures the evaluation metrics for a single legal onward move.
 type CandidateEval struct {
@@ -65,40 +68,59 @@ func DefaultSeed(username string, utcDate time.Time) int64 {
 	return int64(h.Sum64())
 }
 
-// Plan constructs a seeded knight route over board according to opts.
+// Plan returns one reproducible tour starting near the left edge.
 func Plan(board *calendar.Board, opts PlanOptions) Route {
-	maxMoves := opts.MaxMoves
-	if maxMoves < 0 {
-		maxMoves = 0
-	}
+	return PlanTours(board, opts, false)[0]
+}
+
+// PlanTours distributes starting squares across the calendar. A script-free
+// SVG needs all routes up front, so cap both the route count and total jumps.
+func PlanTours(board *calendar.Board, opts PlanOptions, loop bool) []Route {
+	fallback := Route{Seed: opts.Seed, Stalled: opts.MaxMoves > 0}
 	if board == nil || board.ValidCount == 0 {
-		return Route{
-			Seed:     opts.Seed,
-			HasStart: false,
-			Stalled:  maxMoves > 0,
-		}
+		return []Route{fallback}
+	}
+	starts := collectStartCandidates(board)
+	if len(starts) == 0 {
+		fallback.Start, fallback.HasStart = firstValidCoord(board)
+		return []Route{fallback}
 	}
 
+	count := 1
+	if loop && opts.MaxMoves > 0 {
+		count = min(maxTours, len(starts), max(2, maxAnimatedSteps/opts.MaxMoves))
+	}
+	// Starts are sorted by week. Sample one from each disjoint band so
+	// even one-move tours differ. Shuffle the bands after the opening tour.
 	rng := rand.New(rand.NewSource(opts.Seed))
-	start, hasMoves, ok := selectStart(board, rng)
-	if !ok {
-		return Route{
-			Seed:     opts.Seed,
-			HasStart: false,
-			Stalled:  maxMoves > 0,
-		}
+	bands := make([]int, count)
+	for i, band := range rng.Perm(count - 1) {
+		bands[i+1] = band + 1
 	}
-	if !hasMoves {
-		return Route{
-			Seed:     opts.Seed,
-			Start:    start,
-			HasStart: true,
-			Stalled:  maxMoves > 0,
+	routes := make([]Route, 0, count)
+	for i, band := range bands {
+		pool := starts[band*len(starts)/count : (band+1)*len(starts)/count]
+		if count == 1 {
+			pool = pool[:max(1, len(pool)/maxTours)]
 		}
+		scores := make([]float64, len(pool))
+		for j, c := range pool {
+			scores[j] = c.score
+		}
+		seed := opts.Seed
+		if i > 0 {
+			seed = rng.Int63()
+		}
+		moves := rand.New(rand.NewSource(seed))
+		start := pool[weightedIndex(scores, moves, scoreTemperature)].coord
+		routes = append(routes, planFrom(board, start, max(0, opts.MaxMoves), seed, moves))
 	}
+	return routes
+}
 
+func planFrom(board *calendar.Board, start calendar.Coord, maxMoves int, seed int64, rng *rand.Rand) Route {
 	route := Route{
-		Seed:     opts.Seed,
+		Seed:     seed,
 		Start:    start,
 		HasStart: true,
 		Steps:    make([]Step, 0, maxMoves),
@@ -118,7 +140,7 @@ func Plan(board *calendar.Board, opts PlanOptions) Route {
 			break
 		}
 
-		evals := evaluateNeighbors(board, current, neighbors, visited, prev, hasPrev, i, maxMoves)
+		evals := evaluateNeighbors(board, neighbors, visited, prev, hasPrev, i, maxMoves)
 		chosen := pickNextMove(evals, prev, hasPrev, rng)
 
 		targetCell, _ := board.CellAt(chosen)
@@ -140,46 +162,9 @@ func Plan(board *calendar.Board, opts PlanOptions) Route {
 	return route
 }
 
-func selectStart(board *calendar.Board, rng *rand.Rand) (start calendar.Coord, hasMoves bool, ok bool) {
-	bandCols := int(math.Ceil(float64(board.Width) * 0.15))
-	if bandCols < 8 {
-		bandCols = 8
-	}
-	if bandCols > board.Width {
-		bandCols = board.Width
-	}
-
-	candidates := collectStartCandidates(board, 0, bandCols)
-	if len(candidates) == 0 {
-		candidates = collectStartCandidates(board, 0, board.Width)
-	}
-	if len(candidates) == 0 {
-		first, found := firstValidCoord(board)
-		return first, false, found
-	}
-
-	sort.Slice(candidates, func(i, j int) bool {
-		if candidates[i].score != candidates[j].score {
-			return candidates[i].score > candidates[j].score
-		}
-		if candidates[i].coord.X != candidates[j].coord.X {
-			return candidates[i].coord.X < candidates[j].coord.X
-		}
-		return candidates[i].coord.Y < candidates[j].coord.Y
-	})
-
-	poolSize := min(len(candidates), 6)
-	scores := make([]float64, poolSize)
-	for i := 0; i < poolSize; i++ {
-		scores[i] = candidates[i].score
-	}
-	idx := weightedIndex(scores, rng, scoreTemperature)
-	return candidates[idx].coord, true, true
-}
-
-func collectStartCandidates(board *calendar.Board, startX, endX int) []startCandidate {
+func collectStartCandidates(board *calendar.Board) []startCandidate {
 	var out []startCandidate
-	for x := startX; x < endX && x < len(board.Cells); x++ {
+	for x := 0; x < board.Width && x < len(board.Cells); x++ {
 		for y := 0; y < board.Height && y < len(board.Cells[x]); y++ {
 			c := calendar.Coord{X: x, Y: y}
 			if !board.IsValid(c) {
@@ -190,7 +175,7 @@ func collectStartCandidates(board *calendar.Board, startX, endX int) []startCand
 				continue
 			}
 			cell, _ := board.CellAt(c)
-			score := -float64(c.X)*1.5 + float64(deg)*1.5
+			score := float64(deg) * 1.5
 			if cell.Count > 0 {
 				score += 8.0 + float64(cell.Intensity)*3.0
 			}
@@ -214,7 +199,6 @@ func firstValidCoord(board *calendar.Board) (calendar.Coord, bool) {
 
 func evaluateNeighbors(
 	board *calendar.Board,
-	current calendar.Coord,
 	neighbors []calendar.Coord,
 	visited map[calendar.Coord]bool,
 	prev calendar.Coord,
@@ -257,13 +241,6 @@ func evaluateNeighbors(
 			score += float64(min(onwardFresh, 5)) * 2.0
 		}
 
-		dx := to.X - current.X
-		if dx > 0 {
-			score += 3.5
-		} else if dx < 0 {
-			score -= 1.5
-		}
-
 		if hasPrev && to == prev {
 			score -= 18.0
 		}
@@ -282,48 +259,29 @@ func evaluateNeighbors(
 }
 
 func pickNextMove(evals []CandidateEval, prev calendar.Coord, hasPrev bool, rng *rand.Rand) calendar.Coord {
-	unvisited := make([]CandidateEval, 0, len(evals))
-	for _, ev := range evals {
-		if ev.Unvisited {
-			unvisited = append(unvisited, ev)
-		}
-	}
-
-	if len(unvisited) > 0 {
-		sort.SliceStable(unvisited, func(i, j int) bool {
-			return unvisited[i].Score > unvisited[j].Score
-		})
-		poolSize := min(len(unvisited), 4)
-		scores := make([]float64, poolSize)
-		for i := 0; i < poolSize; i++ {
-			scores[i] = unvisited[i].Score
-		}
-		idx := weightedIndex(scores, rng, scoreTemperature)
-		return unvisited[idx].To
-	}
-
-	// All legal neighbors are already visited; escape dead end while avoiding immediate backtrack if possible.
+	// Include ties in every direction. The first four offsets all point right.
 	pool := make([]CandidateEval, 0, len(evals))
 	for _, ev := range evals {
-		if !(hasPrev && ev.To == prev) {
+		if ev.Unvisited {
 			pool = append(pool, ev)
 		}
 	}
+
+	// Revisit only if necessary, avoiding an immediate backtrack if possible.
 	if len(pool) == 0 {
-		pool = append(pool, evals...)
+		for _, ev := range evals {
+			if !hasPrev || ev.To != prev {
+				pool = append(pool, ev)
+			}
+		}
+	}
+	if len(pool) == 0 {
+		pool = evals
 	}
 
-	sort.SliceStable(pool, func(i, j int) bool {
-		if pool[i].OnwardFresh != pool[j].OnwardFresh {
-			return pool[i].OnwardFresh > pool[j].OnwardFresh
-		}
-		return pool[i].Score > pool[j].Score
-	})
-
-	poolSize := min(len(pool), 4)
-	scores := make([]float64, poolSize)
-	for i := 0; i < poolSize; i++ {
-		scores[i] = pool[i].Score
+	scores := make([]float64, len(pool))
+	for i, candidate := range pool {
+		scores[i] = candidate.Score
 	}
 	idx := weightedIndex(scores, rng, scoreTemperature)
 	return pool[idx].To

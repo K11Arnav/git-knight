@@ -27,6 +27,7 @@ type Options struct {
 	Theme          Theme
 	Animated       bool
 	Loop           bool
+	RandomStart    bool // Let supporting browsers choose an opening tour on load.
 	AnnotationMode annotations.Mode
 	Username       string
 }
@@ -126,9 +127,21 @@ func (p palette) accentFor(kind annotations.Kind) string {
 	return p.visitedStroke
 }
 
+// Tour pairs a planned path with its landing badges.
+type Tour struct {
+	Route       knight.Route
+	Annotations []annotations.Annotation
+}
+
 // Render builds a self-contained, GitHub-safe SVG depicting the contribution board
 // and the simulated knight tour.
 func Render(board *calendar.Board, route knight.Route, annots []annotations.Annotation, opts Options) ([]byte, error) {
+	return RenderTours(board, []Tour{{route, annots}}, opts)
+}
+
+// RenderTours shares the board and step timing across equally long tours.
+// Static and reduced-motion views show the first tour's final position.
+func RenderTours(board *calendar.Board, tours []Tour, opts Options) ([]byte, error) {
 	if board == nil || board.Width <= 0 || board.Height != 7 {
 		return nil, errors.New("board must be non-nil with positive width and height 7")
 	}
@@ -141,8 +154,21 @@ func Render(board *calendar.Board, route knight.Route, annots []annotations.Anno
 		return nil, fmt.Errorf("unknown theme %q (want light or dark)", opts.Theme)
 	}
 
-	if len(annots) != 0 && len(annots) != len(route.Steps) {
-		return nil, fmt.Errorf("annotations length %d must be 0 or match route steps length %d", len(annots), len(route.Steps))
+	if len(tours) == 0 {
+		return nil, errors.New("at least one tour is required")
+	}
+	route := tours[0].Route
+	animated := opts.Animated && len(route.Steps) > 0
+	if !animated || !opts.Loop {
+		tours = tours[:1]
+	}
+	for _, tour := range tours {
+		if len(tour.Route.Steps) != len(route.Steps) {
+			return nil, errors.New("all tours must have the same move count")
+		}
+		if n := len(tour.Annotations); n != 0 && n != len(route.Steps) {
+			return nil, fmt.Errorf("annotations length %d must be 0 or match route steps length %d", n, len(route.Steps))
+		}
 	}
 
 	pal := paletteFor(theme)
@@ -153,27 +179,11 @@ func Render(board *calendar.Board, route knight.Route, annots []annotations.Anno
 	viewWInt := int(math.Round(viewW))
 	viewHInt := int(math.Round(viewH))
 
-	animated := opts.Animated && len(route.Steps) > 0
 	username := strings.TrimSpace(opts.Username)
 	if username == "" {
 		username = strings.TrimSpace(board.Username)
 	}
 
-	hasKnight := route.HasStart || len(route.Steps) > 0
-	var startCoord, endCoord calendar.Coord
-	if len(route.Steps) > 0 {
-		if route.HasStart {
-			startCoord = route.Start
-		} else {
-			startCoord = route.Steps[0].From
-		}
-		endCoord = route.Steps[len(route.Steps)-1].To
-	} else if route.HasStart {
-		startCoord = route.Start
-		endCoord = route.Start
-	}
-
-	visitedList, visitedStepIdx := collectFirstVisits(startCoord, hasKnight, route.Steps)
 	timing := computeTiming(len(route.Steps), opts.Loop)
 
 	var buf bytes.Buffer
@@ -185,11 +195,14 @@ func Render(board *calendar.Board, route knight.Route, annots []annotations.Anno
 	)
 
 	titleText, descText := buildAccessibleText(username, board.TotalContributions, len(route.Steps), opts.AnnotationMode)
+	if animated && opts.Loop {
+		descText += fmt.Sprintf(" Loops through %d tours.", len(tours))
+	}
 	fmt.Fprintf(&buf, "  <title id=\"gk-title\">%s</title>\n", escapeXML(titleText))
 	fmt.Fprintf(&buf, "  <desc id=\"gk-desc\">%s</desc>\n", escapeXML(descText))
 
 	buf.WriteString("  <style>\n")
-	writeCSS(&buf, pal, route, startCoord, endCoord, hasKnight, visitedList, visitedStepIdx, annots, animated, opts.Loop, timing)
+	writeCSS(&buf, pal, tours, animated, opts, timing)
 	buf.WriteString("  </style>\n")
 
 	// Month and weekday labels.
@@ -222,16 +235,48 @@ func Render(board *calendar.Board, route knight.Route, annots []annotations.Anno
 	}
 	buf.WriteString("  </g>\n")
 
-	// Tour overlay layer.
-	buf.WriteString("  <g class=\"gk-tour\">\n")
+	for i, tour := range tours {
+		writeOverlay(&buf, pal, tour, i, animated, viewW)
+	}
+
+	// Footer caption and muted intensity legend.
+	writeFooter(&buf, pal, gridW, len(route.Steps), opts.AnnotationMode)
+
+	buf.WriteString("</svg>\n")
+	return buf.Bytes(), nil
+}
+
+func writeOverlay(buf *bytes.Buffer, pal palette, tour Tour, index int, animated bool, viewW float64) {
+	route, annots := tour.Route, tour.Annotations
+	hasKnight := route.HasStart || len(route.Steps) > 0
+	var startCoord, endCoord calendar.Coord
+	if len(route.Steps) > 0 {
+		if route.HasStart {
+			startCoord = route.Start
+		} else {
+			startCoord = route.Steps[0].From
+		}
+		endCoord = route.Steps[len(route.Steps)-1].To
+	} else if route.HasStart {
+		startCoord = route.Start
+		endCoord = route.Start
+	}
+
+	visitedList, visitedStepIdx := collectFirstVisits(startCoord, hasKnight, route.Steps)
+	// Without animations, only the first overlay should be visible.
+	opacity := 0
+	if index == 0 {
+		opacity = 1
+	}
+	fmt.Fprintf(buf, "  <g class=\"gk-tour gk-route-%d\" opacity=\"%d\">\n", index, opacity)
 
 	// Visited cell outlines (start cell first, then each newly visited cell).
 	for i, c := range visitedList {
-		cls := fmt.Sprintf("gk-visited gk-v-%d", i)
+		cls := fmt.Sprintf("gk-visited gk-v-%d", visitedStepIdx[i])
 		if i == 0 {
 			cls = "gk-visited gk-v-start"
 		}
-		fmt.Fprintf(&buf,
+		fmt.Fprintf(buf,
 			"    <rect class=\"%s\" x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" rx=\"%.1f\"/>\n",
 			cls, cellX(c.X), cellY(c.Y), cellSize, cellSize, cellRadius,
 		)
@@ -240,7 +285,7 @@ func Render(board *calendar.Board, route knight.Route, annots []annotations.Anno
 	// Subtle dashed jump trails (quadratic Bezier arcs).
 	for i, step := range route.Steps {
 		d := arcPath(step.From, step.To)
-		fmt.Fprintf(&buf, "    <path class=\"gk-trail gk-t-%d\" d=\"%s\"/>\n", i, d)
+		fmt.Fprintf(buf, "    <path class=\"gk-trail gk-t-%d\" d=\"%s\"/>\n", i, d)
 	}
 
 	// Subtle landing highlight pulses (animated mode only).
@@ -250,7 +295,7 @@ func Render(board *calendar.Board, route knight.Route, annots []annotations.Anno
 			if len(annots) > 0 {
 				accent = pal.accentFor(annots[i].Kind)
 			}
-			fmt.Fprintf(&buf,
+			fmt.Fprintf(buf,
 				"    <rect class=\"gk-pulse gk-p-%d\" x=\"%.1f\" y=\"%.1f\" width=\"%.1f\" height=\"%.1f\" rx=\"%.1f\" fill=\"%s\" stroke=\"%s\" stroke-width=\"1.2\"/>\n",
 				i, cellX(step.To.X), cellY(step.To.Y), cellSize, cellSize, cellRadius, accent, accent,
 			)
@@ -259,7 +304,7 @@ func Render(board *calendar.Board, route knight.Route, annots []annotations.Anno
 
 	// Start position dot marker.
 	if hasKnight {
-		fmt.Fprintf(&buf,
+		fmt.Fprintf(buf,
 			"    <circle class=\"gk-start-dot\" cx=\"%.2f\" cy=\"%.2f\" r=\"1.8\"/>\n",
 			centerX(startCoord.X), centerY(startCoord.Y),
 		)
@@ -269,10 +314,10 @@ func Render(board *calendar.Board, route knight.Route, annots []annotations.Anno
 	if hasKnight {
 		endX := centerX(endCoord.X)
 		endY := centerY(endCoord.Y)
-		fmt.Fprintf(&buf, "    <g class=\"gk-knight-pos\" transform=\"translate(%.2f, %.2f)\">\n", endX, endY)
-		fmt.Fprintf(&buf, "      <ellipse class=\"gk-knight-shadow\" cx=\"0\" cy=\"6.1\" rx=\"5.2\" ry=\"1.8\" fill=\"%s\"/>\n", pal.knightShadow)
+		fmt.Fprintf(buf, "    <g class=\"gk-knight-pos\" transform=\"translate(%.2f, %.2f)\">\n", endX, endY)
+		fmt.Fprintf(buf, "      <ellipse class=\"gk-knight-shadow\" cx=\"0\" cy=\"6.1\" rx=\"5.2\" ry=\"1.8\" fill=\"%s\"/>\n", pal.knightShadow)
 		buf.WriteString("      <g class=\"gk-knight-hop\">\n")
-		writeKnightGlyph(&buf, pal)
+		writeKnightGlyph(buf, pal)
 		buf.WriteString("      </g>\n")
 		buf.WriteString("    </g>\n")
 	}
@@ -281,21 +326,15 @@ func Render(board *calendar.Board, route knight.Route, annots []annotations.Anno
 	if len(annots) > 0 && len(route.Steps) > 0 {
 		if animated {
 			for i, step := range route.Steps {
-				writeBadge(&buf, pal, step.To, annots[i], i, i == len(route.Steps)-1, viewW)
+				writeBadge(buf, pal, step.To, annots[i], i, i == len(route.Steps)-1, viewW)
 			}
 		} else {
 			last := len(route.Steps) - 1
-			writeBadge(&buf, pal, route.Steps[last].To, annots[last], last, true, viewW)
+			writeBadge(buf, pal, route.Steps[last].To, annots[last], last, true, viewW)
 		}
 	}
 
 	buf.WriteString("  </g>\n")
-
-	// Footer caption and muted intensity legend.
-	writeFooter(&buf, pal, gridW, len(route.Steps), opts.AnnotationMode)
-
-	buf.WriteString("</svg>\n")
-	return buf.Bytes(), nil
 }
 
 type tourTiming struct {
@@ -345,20 +384,7 @@ func (tm tourTiming) pct(t float64) string {
 	return fmt.Sprintf("%.3f%%", v)
 }
 
-func writeCSS(
-	buf *bytes.Buffer,
-	pal palette,
-	route knight.Route,
-	startCoord calendar.Coord,
-	endCoord calendar.Coord,
-	hasKnight bool,
-	visitedList []calendar.Coord,
-	visitedStepIdx []int,
-	annots []annotations.Annotation,
-	animated bool,
-	loop bool,
-	tm tourTiming,
-) {
+func writeCSS(buf *bytes.Buffer, pal palette, tours []Tour, animated bool, opts Options, tm tourTiming) {
 	fmt.Fprintf(buf, "    .gk-label { font-family: %s; font-size: 9px; fill: %s; }\n", fontFamily, pal.mutedText)
 	fmt.Fprintf(buf, "    .gk-footer { font-family: %s; font-size: 9px; fill: %s; }\n", fontFamily, pal.mutedText)
 	fmt.Fprintf(buf, "    .gk-cell { stroke: %s; stroke-width: 1; }\n", pal.cellStroke)
@@ -373,7 +399,7 @@ func writeCSS(
 
 	iter := "1"
 	fillMode := "forwards"
-	if loop {
+	if opts.Loop {
 		iter = "infinite"
 		fillMode = "both"
 	}
@@ -385,22 +411,34 @@ func writeCSS(
 	fmt.Fprintf(buf, "    .gk-knight-hop { transform-origin: 0px 0px; }\n")
 	fmt.Fprintf(buf, "    .gk-knight-shadow { transform-origin: 0px 6.1px; }\n")
 
-	if loop {
-		fmt.Fprintf(buf, "    .gk-tour { animation: gk-loop-fade %s linear infinite; }\n", dur)
-		fadeStart := tm.total - animLoopFadeSecs
-		fadeEnd := tm.total - 0.08
-		if fadeStart < 0 {
-			fadeStart = 0
+	// Each overlay is visible for one slot of the full cycle. All child
+	// animations share a one-slot clock, including on subsequent cycles.
+	if opts.Loop {
+		cycle := tourTiming{total: tm.total * float64(len(tours))}
+		fmt.Fprintf(buf, "    @keyframes gk-loop-fade { 0%%, %s { opacity: 1; visibility: visible; } %s, 100%% { opacity: 0; visibility: hidden; } }\n",
+			cycle.pct(tm.total-animLoopFadeSecs), cycle.pct(tm.total-0.08))
+		for i := range tours {
+			fmt.Fprintf(buf, "    .gk-route-%d { animation: gk-loop-fade %.2fs linear %.2fs infinite; }\n",
+				i, cycle.total, float64(i)*tm.total)
 		}
-		fmt.Fprintf(buf, "    @keyframes gk-loop-fade { 0%% { opacity: 1; } %s { opacity: 1; } %s { opacity: 0; } 100%% { opacity: 0; } }\n",
-			tm.pct(fadeStart), tm.pct(fadeEnd))
+		// A named random value offsets every overlay by the same whole
+		// number of slots. The per-step animations thus stay synchronized.
+		if opts.RandomStart && len(tours) > 1 {
+			fmt.Fprintf(buf, "    @supports (animation-delay: random(--gk-start, 0s, 1s, 1s)) {\n")
+			for i := range tours {
+				fmt.Fprintf(buf, "      .gk-route-%d { animation-delay: calc(%.2fs - random(--gk-start, 0s, %.2fs, %.2fs)); }\n",
+					i, float64(i)*tm.total, cycle.total-tm.total, tm.total)
+			}
+			buf.WriteString("    }\n")
+		}
 	}
 
-	// Knight position keyframes.
-	if hasKnight {
-		fmt.Fprintf(buf, "    .gk-knight-pos { transform: translate(%.2fpx, %.2fpx); animation: gk-move %s linear %s %s; }\n",
-			centerX(startCoord.X), centerY(startCoord.Y), dur, iter, fillMode)
-		buf.WriteString("    @keyframes gk-move {\n")
+	for index, tour := range tours {
+		route := tour.Route
+		startCoord := route.Steps[0].From
+		endCoord := route.Steps[len(route.Steps)-1].To
+		fmt.Fprintf(buf, "    .gk-route-%d .gk-knight-pos { animation: gk-move-%d %s linear %s %s; }\n", index, index, dur, iter, fillMode)
+		fmt.Fprintf(buf, "    @keyframes gk-move-%d {\n", index)
 		fmt.Fprintf(buf, "      0%% { transform: translate(%.2fpx, %.2fpx); }\n", centerX(startCoord.X), centerY(startCoord.Y))
 		for i, step := range route.Steps {
 			_, tLift, _, tLand, _ := tm.stepTimes(i)
@@ -411,37 +449,38 @@ func writeCSS(
 		}
 		fmt.Fprintf(buf, "      100%% { transform: translate(%.2fpx, %.2fpx); }\n", centerX(endCoord.X), centerY(endCoord.Y))
 		buf.WriteString("    }\n")
-
-		// Vertical hop arc keyframes.
-		fmt.Fprintf(buf, "    .gk-knight-hop { animation: gk-hop %s linear %s %s; }\n", dur, iter, fillMode)
-		buf.WriteString("    @keyframes gk-hop {\n")
-		buf.WriteString("      0% { transform: translateY(0px) scale(1); }\n")
-		for i := range route.Steps {
-			_, tLift, tMid, tLand, _ := tm.stepTimes(i)
-			fmt.Fprintf(buf, "      %s { transform: translateY(0px) scale(1); animation-timing-function: ease-out; }\n", tm.pct(tLift))
-			fmt.Fprintf(buf, "      %s { transform: translateY(-9.5px) scale(1.18); animation-timing-function: ease-in; }\n", tm.pct(tMid))
-			fmt.Fprintf(buf, "      %s { transform: translateY(0px) scale(1); }\n", tm.pct(tLand))
-		}
-		buf.WriteString("      100% { transform: translateY(0px) scale(1); }\n")
-		buf.WriteString("    }\n")
-
-		// Ground shadow scaling synced with hop.
-		fmt.Fprintf(buf, "    .gk-knight-shadow { animation: gk-shadow %s linear %s %s; }\n", dur, iter, fillMode)
-		buf.WriteString("    @keyframes gk-shadow {\n")
-		buf.WriteString("      0% { transform: scale(1); opacity: 1; }\n")
-		for i := range route.Steps {
-			_, tLift, tMid, tLand, _ := tm.stepTimes(i)
-			fmt.Fprintf(buf, "      %s { transform: scale(1); opacity: 1; animation-timing-function: ease-out; }\n", tm.pct(tLift))
-			fmt.Fprintf(buf, "      %s { transform: scale(0.72); opacity: 0.45; animation-timing-function: ease-in; }\n", tm.pct(tMid))
-			fmt.Fprintf(buf, "      %s { transform: scale(1); opacity: 1; }\n", tm.pct(tLand))
-		}
-		buf.WriteString("      100% { transform: scale(1); opacity: 1; }\n")
-		buf.WriteString("    }\n")
 	}
 
+	route := tours[0].Route
+	// Vertical hop arc keyframes.
+	fmt.Fprintf(buf, "    .gk-knight-hop { animation: gk-hop %s linear %s %s; }\n", dur, iter, fillMode)
+	buf.WriteString("    @keyframes gk-hop {\n")
+	buf.WriteString("      0% { transform: translateY(0px) scale(1); }\n")
+	for i := range route.Steps {
+		_, tLift, tMid, tLand, _ := tm.stepTimes(i)
+		fmt.Fprintf(buf, "      %s { transform: translateY(0px) scale(1); animation-timing-function: ease-out; }\n", tm.pct(tLift))
+		fmt.Fprintf(buf, "      %s { transform: translateY(-9.5px) scale(1.18); animation-timing-function: ease-in; }\n", tm.pct(tMid))
+		fmt.Fprintf(buf, "      %s { transform: translateY(0px) scale(1); }\n", tm.pct(tLand))
+	}
+	buf.WriteString("      100% { transform: translateY(0px) scale(1); }\n")
+	buf.WriteString("    }\n")
+
+	// Ground shadow scaling synced with hop.
+	fmt.Fprintf(buf, "    .gk-knight-shadow { animation: gk-shadow %s linear %s %s; }\n", dur, iter, fillMode)
+	buf.WriteString("    @keyframes gk-shadow {\n")
+	buf.WriteString("      0% { transform: scale(1); opacity: 1; }\n")
+	for i := range route.Steps {
+		_, tLift, tMid, tLand, _ := tm.stepTimes(i)
+		fmt.Fprintf(buf, "      %s { transform: scale(1); opacity: 1; animation-timing-function: ease-out; }\n", tm.pct(tLift))
+		fmt.Fprintf(buf, "      %s { transform: scale(0.72); opacity: 0.45; animation-timing-function: ease-in; }\n", tm.pct(tMid))
+		fmt.Fprintf(buf, "      %s { transform: scale(1); opacity: 1; }\n", tm.pct(tLand))
+	}
+	buf.WriteString("      100% { transform: scale(1); opacity: 1; }\n")
+	buf.WriteString("    }\n")
+
 	// Newly visited cell outlines (start cell index 0 stays visible from 0%).
-	for i := 1; i < len(visitedList); i++ {
-		_, _, _, tLand, _ := tm.stepTimes(visitedStepIdx[i])
+	for i := range route.Steps {
+		_, _, _, tLand, _ := tm.stepTimes(i)
 		fmt.Fprintf(buf, "    .gk-v-%d { opacity: 0; animation: gk-vk-%d %s linear %s %s; }\n", i, i, dur, iter, fillMode)
 		fmt.Fprintf(buf, "    @keyframes gk-vk-%d { 0%% { opacity: 0; } %s { opacity: 0; } %s { opacity: %.2f; } 100%% { opacity: %.2f; } }\n",
 			i, tm.pct(tLand-0.04), tm.pct(tLand+0.06), pal.visitedOpacity, pal.visitedOpacity)
@@ -459,38 +498,31 @@ func writeCSS(
 			i, tm.pct(tLand-0.02), tm.pct(tLand+0.04), tm.pct(tLand+0.30), tm.pct(tLand+0.44))
 	}
 
-	// Step annotation badges (Chess.com-style corner circle pop + compact label pill).
-	if len(annots) > 0 {
-		lastIdx := len(route.Steps) - 1
-		for i := range route.Steps {
-			_, _, _, tLand, tEnd := tm.stepTimes(i)
-			fmt.Fprintf(buf, "    .gk-b-%d { animation: gk-bk-%d %s linear %s %s; }\n", i, i, dur, iter, fillMode)
-			if i == lastIdx {
-				fmt.Fprintf(buf,
-					"    @keyframes gk-bk-%d { 0%% { opacity: 0; transform: scale(0.35); } %s { opacity: 0; transform: scale(0.35); animation-timing-function: cubic-bezier(0.22, 1.4, 0.36, 1); } %s { opacity: 1; transform: scale(1.14); animation-timing-function: ease-out; } %s { opacity: 1; transform: scale(1); } 100%% { opacity: 1; transform: scale(1); } }\n",
-					i, tm.pct(tLand-0.02), tm.pct(tLand+0.08), tm.pct(tLand+0.15))
-			} else {
-				fmt.Fprintf(buf,
-					"    @keyframes gk-bk-%d { 0%% { opacity: 0; transform: scale(0.35); } %s { opacity: 0; transform: scale(0.35); animation-timing-function: cubic-bezier(0.22, 1.4, 0.36, 1); } %s { opacity: 1; transform: scale(1.14); animation-timing-function: ease-out; } %s { opacity: 1; transform: scale(1); } %s { opacity: 1; transform: scale(1); } %s { opacity: 0; transform: scale(0.88); } 100%% { opacity: 0; transform: scale(0.88); } }\n",
-					i, tm.pct(tLand-0.02), tm.pct(tLand+0.08), tm.pct(tLand+0.15), tm.pct(tEnd-0.09), tm.pct(tEnd-0.01))
-			}
+	// Landing badges share step timing across all routes.
+	lastIdx := len(route.Steps) - 1
+	for i := range route.Steps {
+		_, _, _, tLand, tEnd := tm.stepTimes(i)
+		fmt.Fprintf(buf, "    .gk-b-%d { animation: gk-bk-%d %s linear %s %s; }\n", i, i, dur, iter, fillMode)
+		if i == lastIdx {
+			fmt.Fprintf(buf,
+				"    @keyframes gk-bk-%d { 0%% { opacity: 0; transform: scale(0.35); } %s { opacity: 0; transform: scale(0.35); animation-timing-function: cubic-bezier(0.22, 1.4, 0.36, 1); } %s { opacity: 1; transform: scale(1.14); animation-timing-function: ease-out; } %s { opacity: 1; transform: scale(1); } 100%% { opacity: 1; transform: scale(1); } }\n",
+				i, tm.pct(tLand-0.02), tm.pct(tLand+0.08), tm.pct(tLand+0.15))
+		} else {
+			fmt.Fprintf(buf,
+				"    @keyframes gk-bk-%d { 0%% { opacity: 0; transform: scale(0.35); } %s { opacity: 0; transform: scale(0.35); animation-timing-function: cubic-bezier(0.22, 1.4, 0.36, 1); } %s { opacity: 1; transform: scale(1.14); animation-timing-function: ease-out; } %s { opacity: 1; transform: scale(1); } %s { opacity: 1; transform: scale(1); } %s { opacity: 0; transform: scale(0.88); } 100%% { opacity: 0; transform: scale(0.88); } }\n",
+				i, tm.pct(tLand-0.02), tm.pct(tLand+0.08), tm.pct(tLand+0.15), tm.pct(tEnd-0.09), tm.pct(tEnd-0.01))
 		}
 	}
 
 	// Respect reduced motion preference by resting in the final state.
 	buf.WriteString("    @media (prefers-reduced-motion: reduce) {\n")
-	buf.WriteString("      .gk-tour { animation: none !important; opacity: 1 !important; }\n")
-	if hasKnight {
-		fmt.Fprintf(buf, "      .gk-knight-pos { animation: none !important; transform: translate(%.2fpx, %.2fpx); }\n",
-			centerX(endCoord.X), centerY(endCoord.Y))
-		buf.WriteString("      .gk-knight-hop { animation: none !important; transform: translateY(0px) scale(1); }\n")
-		buf.WriteString("      .gk-knight-shadow { animation: none !important; transform: scale(1); opacity: 1; }\n")
-	}
-	fmt.Fprintf(buf, "      .gk-visited { animation: none !important; opacity: %.2f; }\n", pal.visitedOpacity)
-	fmt.Fprintf(buf, "      .gk-trail { animation: none !important; opacity: %.2f; }\n", pal.trailOpacity)
-	buf.WriteString("      .gk-pulse { animation: none !important; opacity: 0; }\n")
-	buf.WriteString("      .gk-badge { animation: none !important; opacity: 0; }\n")
-	buf.WriteString("      .gk-badge-final { animation: none !important; opacity: 1; transform: scale(1); }\n")
+	// Fall back to the opacity and position attributes on each SVG group.
+	buf.WriteString("      .gk-tour, .gk-tour * { animation: none !important; }\n")
+	fmt.Fprintf(buf, "      .gk-visited { opacity: %.2f; }\n", pal.visitedOpacity)
+	fmt.Fprintf(buf, "      .gk-trail { opacity: %.2f; }\n", pal.trailOpacity)
+	buf.WriteString("      .gk-pulse { opacity: 0; }\n")
+	buf.WriteString("      .gk-badge { opacity: 0; }\n")
+	buf.WriteString("      .gk-badge-final { opacity: 1; transform: scale(1); }\n")
 	buf.WriteString("    }\n")
 }
 
