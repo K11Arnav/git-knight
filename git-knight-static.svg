@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 154" width="850" height="154" role="img" aria-labelledby="gk-title gk-desc">
   <title id="gk-title">git-knight tour for K11Arnav</title>
-  <desc id="gk-desc">Playful simulated chess knight tour (not a real chess engine evaluation) across K11Arnav&#39;s contribution calendar: 98 total contributions, 24 moves with playful random annotations.</desc>
+  <desc id="gk-desc">Playful simulated chess knight tour (not a real chess engine evaluation) across K11Arnav&#39;s contribution calendar: 105 total contributions, 24 moves with playful random annotations.</desc>
   <style>
     .gk-label { font-family: -apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif; font-size: 9px; fill: #5c6b61; }
     .gk-footer { font-family: -apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif; font-size: 9px; fill: #5c6b61; }
@@ -400,60 +400,61 @@
     <rect class="gk-cell" x="810.0" y="60.0" width="12.0" height="12.0" rx="2.5" fill="#ecece7"/>
     <rect class="gk-cell" x="810.0" y="75.0" width="12.0" height="12.0" rx="2.5" fill="#e2e5de"/>
     <rect class="gk-cell" x="810.0" y="90.0" width="12.0" height="12.0" rx="2.5" fill="#ecece7"/>
-    <rect class="gk-cell" x="810.0" y="105.0" width="12.0" height="12.0" rx="2.5" fill="#e2e5de"/>
+    <rect class="gk-cell" x="810.0" y="105.0" width="12.0" height="12.0" rx="2.5" fill="#84b395"/>
+    <rect class="gk-cell" x="810.0" y="120.0" width="12.0" height="12.0" rx="2.5" fill="#c4dac9"/>
   </g>
   <g class="gk-tour gk-route-0" opacity="1">
-    <rect class="gk-visited gk-v-start" x="75.0" y="75.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-0" x="105.0" y="90.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-1" x="135.0" y="105.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-2" x="165.0" y="120.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-3" x="150.0" y="90.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-4" x="165.0" y="60.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-5" x="180.0" y="30.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-6" x="210.0" y="45.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-7" x="225.0" y="75.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-8" x="195.0" y="90.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-9" x="180.0" y="60.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-10" x="210.0" y="75.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-11" x="225.0" y="105.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-12" x="255.0" y="90.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-13" x="270.0" y="120.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-14" x="285.0" y="90.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-15" x="315.0" y="75.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-16" x="285.0" y="60.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-17" x="255.0" y="75.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-18" x="270.0" y="105.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-19" x="240.0" y="120.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-20" x="210.0" y="105.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-21" x="195.0" y="75.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-22" x="225.0" y="60.0" width="12.0" height="12.0" rx="2.5"/>
-    <rect class="gk-visited gk-v-23" x="240.0" y="90.0" width="12.0" height="12.0" rx="2.5"/>
-    <path class="gk-trail gk-t-0" d="M 81.00 81.00 Q 98.91 82.69 111.00 96.00"/>
-    <path class="gk-trail gk-t-1" d="M 111.00 96.00 Q 128.91 97.69 141.00 111.00"/>
-    <path class="gk-trail gk-t-2" d="M 141.00 111.00 Q 158.91 112.69 171.00 126.00"/>
-    <path class="gk-trail gk-t-3" d="M 171.00 126.00 Q 169.31 108.09 156.00 96.00"/>
-    <path class="gk-trail gk-t-4" d="M 156.00 96.00 Q 157.69 78.09 171.00 66.00"/>
-    <path class="gk-trail gk-t-5" d="M 171.00 66.00 Q 172.69 48.09 186.00 36.00"/>
-    <path class="gk-trail gk-t-6" d="M 186.00 36.00 Q 203.91 37.69 216.00 51.00"/>
-    <path class="gk-trail gk-t-7" d="M 216.00 51.00 Q 229.31 63.09 231.00 81.00"/>
-    <path class="gk-trail gk-t-8" d="M 231.00 81.00 Q 213.09 82.69 201.00 96.00"/>
-    <path class="gk-trail gk-t-9" d="M 201.00 96.00 Q 199.31 78.09 186.00 66.00"/>
-    <path class="gk-trail gk-t-10" d="M 186.00 66.00 Q 203.91 67.69 216.00 81.00"/>
-    <path class="gk-trail gk-t-11" d="M 216.00 81.00 Q 229.31 93.09 231.00 111.00"/>
-    <path class="gk-trail gk-t-12" d="M 231.00 111.00 Q 243.09 97.69 261.00 96.00"/>
-    <path class="gk-trail gk-t-13" d="M 261.00 96.00 Q 274.31 108.09 276.00 126.00"/>
-    <path class="gk-trail gk-t-14" d="M 276.00 126.00 Q 277.69 108.09 291.00 96.00"/>
-    <path class="gk-trail gk-t-15" d="M 291.00 96.00 Q 303.09 82.69 321.00 81.00"/>
-    <path class="gk-trail gk-t-16" d="M 321.00 81.00 Q 308.91 67.69 291.00 66.00"/>
-    <path class="gk-trail gk-t-17" d="M 291.00 66.00 Q 273.09 67.69 261.00 81.00"/>
-    <path class="gk-trail gk-t-18" d="M 261.00 81.00 Q 274.31 93.09 276.00 111.00"/>
-    <path class="gk-trail gk-t-19" d="M 276.00 111.00 Q 258.09 112.69 246.00 126.00"/>
-    <path class="gk-trail gk-t-20" d="M 246.00 126.00 Q 233.91 112.69 216.00 111.00"/>
-    <path class="gk-trail gk-t-21" d="M 216.00 111.00 Q 214.31 93.09 201.00 81.00"/>
-    <path class="gk-trail gk-t-22" d="M 201.00 81.00 Q 213.09 67.69 231.00 66.00"/>
-    <path class="gk-trail gk-t-23" d="M 231.00 66.00 Q 244.31 78.09 246.00 96.00"/>
-    <circle class="gk-start-dot" cx="81.00" cy="81.00" r="1.8"/>
-    <g class="gk-knight-pos" transform="translate(246.00, 96.00)">
+    <rect class="gk-visited gk-v-start" x="75.0" y="90.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-0" x="105.0" y="105.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-1" x="135.0" y="120.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-2" x="150.0" y="90.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-3" x="120.0" y="75.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-4" x="135.0" y="45.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-5" x="165.0" y="30.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-6" x="195.0" y="45.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-7" x="180.0" y="75.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-8" x="210.0" y="90.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-9" x="225.0" y="60.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-10" x="255.0" y="75.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-11" x="270.0" y="105.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-12" x="240.0" y="120.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-13" x="210.0" y="105.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-14" x="195.0" y="75.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-15" x="210.0" y="45.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-16" x="180.0" y="30.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-17" x="195.0" y="60.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-18" x="225.0" y="45.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-19" x="255.0" y="60.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-20" x="270.0" y="90.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-21" x="300.0" y="105.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-22" x="315.0" y="75.0" width="12.0" height="12.0" rx="2.5"/>
+    <rect class="gk-visited gk-v-23" x="285.0" y="90.0" width="12.0" height="12.0" rx="2.5"/>
+    <path class="gk-trail gk-t-0" d="M 81.00 96.00 Q 98.91 97.69 111.00 111.00"/>
+    <path class="gk-trail gk-t-1" d="M 111.00 111.00 Q 128.91 112.69 141.00 126.00"/>
+    <path class="gk-trail gk-t-2" d="M 141.00 126.00 Q 142.69 108.09 156.00 96.00"/>
+    <path class="gk-trail gk-t-3" d="M 156.00 96.00 Q 143.91 82.69 126.00 81.00"/>
+    <path class="gk-trail gk-t-4" d="M 126.00 81.00 Q 127.69 63.09 141.00 51.00"/>
+    <path class="gk-trail gk-t-5" d="M 141.00 51.00 Q 153.09 37.69 171.00 36.00"/>
+    <path class="gk-trail gk-t-6" d="M 171.00 36.00 Q 188.91 37.69 201.00 51.00"/>
+    <path class="gk-trail gk-t-7" d="M 201.00 51.00 Q 187.69 63.09 186.00 81.00"/>
+    <path class="gk-trail gk-t-8" d="M 186.00 81.00 Q 203.91 82.69 216.00 96.00"/>
+    <path class="gk-trail gk-t-9" d="M 216.00 96.00 Q 217.69 78.09 231.00 66.00"/>
+    <path class="gk-trail gk-t-10" d="M 231.00 66.00 Q 248.91 67.69 261.00 81.00"/>
+    <path class="gk-trail gk-t-11" d="M 261.00 81.00 Q 274.31 93.09 276.00 111.00"/>
+    <path class="gk-trail gk-t-12" d="M 276.00 111.00 Q 258.09 112.69 246.00 126.00"/>
+    <path class="gk-trail gk-t-13" d="M 246.00 126.00 Q 233.91 112.69 216.00 111.00"/>
+    <path class="gk-trail gk-t-14" d="M 216.00 111.00 Q 214.31 93.09 201.00 81.00"/>
+    <path class="gk-trail gk-t-15" d="M 201.00 81.00 Q 202.69 63.09 216.00 51.00"/>
+    <path class="gk-trail gk-t-16" d="M 216.00 51.00 Q 203.91 37.69 186.00 36.00"/>
+    <path class="gk-trail gk-t-17" d="M 186.00 36.00 Q 199.31 48.09 201.00 66.00"/>
+    <path class="gk-trail gk-t-18" d="M 201.00 66.00 Q 213.09 52.69 231.00 51.00"/>
+    <path class="gk-trail gk-t-19" d="M 231.00 51.00 Q 248.91 52.69 261.00 66.00"/>
+    <path class="gk-trail gk-t-20" d="M 261.00 66.00 Q 274.31 78.09 276.00 96.00"/>
+    <path class="gk-trail gk-t-21" d="M 276.00 96.00 Q 293.91 97.69 306.00 111.00"/>
+    <path class="gk-trail gk-t-22" d="M 306.00 111.00 Q 307.69 93.09 321.00 81.00"/>
+    <path class="gk-trail gk-t-23" d="M 321.00 81.00 Q 303.09 82.69 291.00 96.00"/>
+    <circle class="gk-start-dot" cx="81.00" cy="96.00" r="1.8"/>
+    <g class="gk-knight-pos" transform="translate(291.00, 96.00)">
       <ellipse class="gk-knight-shadow" cx="0" cy="6.1" rx="5.2" ry="1.8" fill="rgba(24,42,32,0.26)"/>
       <g class="gk-knight-hop">
         <path d="M -5.0 6.0 L 5.0 6.0 L 4.5 4.4 L 3.8 4.0 C 4.0 2.3 2.5 0.9 1.4 0.2 C 1.0 -0.1 1.0 -0.6 1.5 -0.9 C 2.2 -0.4 3.3 -0.2 4.2 -0.4 C 5.0 -0.6 5.3 -1.3 5.0 -2.1 L 2.8 -4.4 C 2.1 -5.1 1.1 -5.6 0.2 -5.7 L -0.4 -7.2 L -1.5 -5.8 L -2.3 -6.8 L -2.9 -5.1 C -4.8 -3.3 -5.1 0.2 -3.7 4.0 L -4.5 4.4 Z" fill="#3a3d3b" stroke="#f8f8f5" stroke-width="1.6" stroke-linejoin="round" paint-order="stroke"/>
@@ -461,11 +462,11 @@
         <path d="M -3.9 4.4 L 3.9 4.4" fill="none" stroke="#f8f8f5" stroke-width="0.65" opacity="0.55"/>
       </g>
     </g>
-    <g transform="translate(252.50, 89.50)">
+    <g transform="translate(297.50, 89.50)">
       <g class="gk-badge gk-b-23 gk-badge-final">
-        <title>Best (✓)</title>
-        <circle cx="0" cy="0" r="7.4" fill="#81b64c" stroke="#f8f8f5" stroke-width="1.35"/>
-        <text class="gk-badge-sym" x="0" y="3.0" text-anchor="middle">✓</text>
+        <title>Great (!)</title>
+        <circle cx="0" cy="0" r="7.4" fill="#5c8bb0" stroke="#f8f8f5" stroke-width="1.35"/>
+        <text class="gk-badge-sym" x="0" y="3.0" text-anchor="middle">!</text>
       </g>
     </g>
   </g>
